@@ -29,4 +29,26 @@ jobs:
           esp_idf_version: v5.5.5
           target: esp32s3
           path: firmware
-          command: idf.py build
+          # merge-bin writes build/merged-binary.bin: one file to flash at 0x0.
+          command: idf.py build && idf.py merge-bin
+      - name: Collect flashable firmware
+        id: package
+        run: |
+          short="$(git rev-parse --short HEAD)"
+          out="flash-package"
+          b="firmware/build"
+          # Keep the build layout so `esptool write-flash @flash_args` works
+          # from inside the downloaded folder.
+          mkdir -p "$out/bootloader" "$out/partition_table"
+          cp "$b/bootloader/bootloader.bin" "$out/bootloader/"
+          cp "$b/partition_table/partition-table.bin" "$out/partition_table/"
+          cp "$b/esp32_vault.bin" "$b/flash_args" "$b/merged-binary.bin" "$out/"
+          cp firmware/sdkconfig "$out/sdkconfig.built"
+          (cd "$out" && sha256sum merged-binary.bin esp32_vault.bin bootloader/bootloader.bin partition_table/partition-table.bin > SHA256SUMS)
+          echo "name=esp32-vault-firmware-$short" >> "$GITHUB_OUTPUT"
+      - name: Upload flashable firmware
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.package.outputs.name }}
+          path: flash-package/
+          if-no-files-found: error
