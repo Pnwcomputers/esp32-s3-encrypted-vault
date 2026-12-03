@@ -12,6 +12,25 @@ static void flip(const char *path,long pos) {
     FILE *fp=fopen(path,"r+b");assert(fp);assert(fseek(fp,pos,SEEK_SET)==0);
     int c=fgetc(fp);assert(c!=EOF);assert(fseek(fp,pos,SEEK_SET)==0);assert(fputc(c^1,fp)!=EOF);assert(fclose(fp)==0);
 }
+static bool vault_drive_test_card_has(uint32_t block) { /* reads the card map, bypassing caches */
+    io_lock();s_map_cached=false;uint8_t tmp[4096];bool on=false;
+    if(load_block(block,tmp)==ESP_OK) on=bit(s->map,block%SEGMENT_BLOCKS);
+    io_unlock();return on;
+}
+/* Background commits run here instead of in a committer task: wait() is
+ * where the real committer would finish, so it runs the commit itself. */
+static unsigned bg_waits;
+static void bg_nop(void) {}
+static void bg_wait(void) { bg_waits++;vault_drive_commit_run(); }
+static const vault_drive_async_t bg_ops={bg_nop,bg_nop,bg_nop,bg_wait};
+static void bg_block(uint8_t *b,uint32_t block,unsigned gen) { for(unsigned i=0;i<4096;i++)b[i]=(uint8_t)(block*7+i*13+gen*101); }
+static void bg_check(uint32_t block,unsigned gen) {
+    static uint8_t want[4096],got[4096];bg_block(want,block,gen);
+    assert(vault_drive_read((uint64_t)block*4096,got,4096)==ESP_OK && !memcmp(want,got,4096));
+}
+static void bg_put(uint32_t block,unsigned gen) {
+    static uint8_t b[4096];bg_block(b,block,gen);assert(vault_drive_write((uint64_t)block*4096,b,4096)==ESP_OK);
+}
 int main(void) {
     assert(initial_cluster_sectors(262144)==1);
     assert(initial_cluster_sectors(1048576)==8);
@@ -152,7 +171,7 @@ int main(void) {
     /* Write block: the host sees a write-protected medium, writes are refused
      * without reaching the cache, reads still work, and refusals are not
      * counted as device errors. */
-    char diag[256],diag_after[256];vault_msc_diagnostics(diag,sizeof(diag));
+    char diag[640],diag_after[640];vault_msc_diagnostics(diag,sizeof(diag));
     assert(vault_msc_connect(true)==ESP_OK && vault_msc_read_only());
     assert(!tud_msc_test_unit_ready_cb(0));assert(tud_msc_test_unit_ready_cb(0));
     assert(!tud_msc_is_writable_cb(0));
@@ -160,7 +179,10 @@ int main(void) {
     assert(tud_msc_write10_cb(0,900,0,other,512)<0 && !vault_drive_dirty() && vault_msc_exported());
     assert(tud_msc_read10_cb(0,900,0,out,512)==512 && !memcmp(data,out,512));
     vault_msc_diagnostics(diag_after,sizeof(diag_after));
-    assert(strstr(diag_after,"ro=1") && !strcmp(strstr(diag,"errors="),strstr(diag_after,"errors=")));
+    unsigned long errors_before,errors_after;
+    assert(sscanf(strstr(diag,"errors="),"errors=%lu",&errors_before)==1);
+    assert(sscanf(strstr(diag_after,"errors="),"errors=%lu",&errors_after)==1);
+    assert(strstr(diag_after,"ro=1") && errors_before==errors_after && strstr(diag_after," segments="));
     /* A host media reload (eject, then load) keeps the write block. */
     assert(tud_msc_start_stop_cb(0,0,false,true) && !vault_msc_exported());
     assert(tud_msc_start_stop_cb(0,0,true,true) && vault_msc_read_only() && !tud_msc_is_writable_cb(0));
@@ -177,5 +199,58 @@ int main(void) {
     vault_drive_set_read_only(true);
     assert(vault_drive_write(0,out,1)==ESP_ERR_NOT_SUPPORTED && !s->dirty_plain);
     assert(vault_drive_read(900*512,out,512)==ESP_OK && !memcmp(data,out,512));
-    vault_storage_lock();puts("Encrypted SD drive checks passed (FAT32, block IO, recovery, authentication, MSC, lock/eject)");
+    vault_drive_close();
+    /* Background commits: a full cache is handed off and the host keeps
+     * writing into the second one; reads and partial writes see the
+     * handed-off blocks until they are on the card. */
+    const uint32_t cap=VAULT_DRIVE_CACHE_BLOCKS,base=3000;
+    vault_drive_set_async(&bg_ops);
+    assert(vault_storage_drive_open(false)==ESP_OK);
+    for(uint32_t b=0;b<cap;b++)bg_put(base+b,1);
+    assert(s->dirty_count==cap && !s->commit_count && background());
+    bg_put(base+cap,1); /* hands the full cache off */
+    assert(s->commit_count==cap && s->dirty_count==1 && s_commit_state==COMMIT_PENDING && !vault_drive_test_card_has(base));
+    bg_check(base+2,1);
+    uint8_t mixed[4096];bg_block(mixed,base+3,1);memset(mixed+100,0xee,50);
+    assert(vault_drive_write((uint64_t)(base+3)*4096+100,mixed+100,50)==ESP_OK); /* copy-on-write */
+    uint8_t got[4096];assert(vault_drive_read((uint64_t)(base+3)*4096,got,4096)==ESP_OK && !memcmp(got,mixed,4096));
+    uint8_t want[4096];bg_block(want,base+3,1);
+    assert(!memcmp(find_block(s->commit_block,s->commit_plain,s->commit_count,base+3),want,4096));
+    vault_drive_commit_run(); /* the committer finishes */
+    assert(s_commit_state==COMMIT_OK && vault_drive_test_card_has(base));
+    bg_check(base+5,1);assert(!s->commit_count); /* collected */
+    assert(vault_drive_read((uint64_t)(base+3)*4096,got,4096)==ESP_OK && !memcmp(got,mixed,4096));
+    /* Filling the second cache while the first is still committing waits. */
+    unsigned waits=bg_waits;
+    for(uint32_t b=0;b<2*cap+1;b++)bg_put(base+100+b,2);
+    assert(bg_waits==waits+1);
+    vault_drive_stats_t st;vault_drive_get_stats(&st);assert(st.waits==1 && st.background && st.cache_blocks==cap);
+    /* Idle flush never waits for a commit in progress; once it has finished,
+     * the next pass collects it and hands off the rest; the pass after that
+     * collects again. */
+    uint32_t rest=s->dirty_count;assert(rest);
+    assert(vault_drive_idle_flush()==ESP_OK && s->commit_count==cap && s->dirty_count==rest);
+    vault_drive_commit_run();
+    assert(vault_drive_idle_flush()==ESP_OK && s->commit_count==rest && !s->dirty_count && vault_drive_dirty());
+    vault_drive_commit_run();
+    assert(vault_drive_idle_flush()==ESP_OK && !vault_drive_dirty());
+    bg_put(base+3,3);bg_put(base+400,3);
+    vault_drive_close();
+    vault_drive_set_async(NULL);
+    assert(vault_storage_drive_open(false)==ESP_OK);
+    for(uint32_t b=0;b<cap+1;b++) if(b!=3)bg_check(base+b,1);
+    for(uint32_t b=0;b<2*cap+1;b++)bg_check(base+100+b,2);
+    bg_check(base+3,3);bg_check(base+400,3);
+    vault_drive_close();
+    /* A failed background commit closes the drive like an inline one; its
+     * durable journal is replayed on the next open. */
+    vault_drive_set_async(&bg_ops);
+    assert(vault_storage_drive_open(false)==ESP_OK);
+    for(uint32_t b=0;b<cap+1;b++)bg_put(base+600+b,4);
+    stop_at=1;vault_drive_commit_run();assert(s_commit_state==COMMIT_FAILED);
+    assert(vault_drive_read(0,got,512)!=ESP_OK && !vault_drive_ready());
+    vault_drive_set_async(NULL);
+    assert(vault_storage_drive_open(false)==ESP_OK && !exists(JOURNAL));
+    for(uint32_t b=0;b<cap;b++)bg_check(base+600+b,4);
+    vault_storage_lock();puts("Encrypted SD drive checks passed (FAT32, block IO, recovery, authentication, MSC, lock/eject, background commits)");
 }

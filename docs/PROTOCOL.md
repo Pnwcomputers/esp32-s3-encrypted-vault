@@ -22,7 +22,7 @@ major/minor, while the application image carries the full semantic version.
 | Command | Request | Successful response after status byte |
 |---|---|---|
 | `01 GET_STATUS` | Empty | unlocked u8, firmware version u16, total MB u32, free MB u32, file count u32 |
-| `02 GET_USB_DIAGNOSTICS` | Empty | ASCII key=value fields: ready, reads, writes, errors, error_lba, error_bytes, error, max_ms, stage |
+| `02 GET_USB_DIAGNOSTICS` | Empty | ASCII key=value fields: ready, ro, reads, writes, errors, error_lba, error_bytes, error, max_ms, stage, then speed counters: rd_kib, rd_ms, wr_kib, wr_ms, commits, commit_kib, commit_ms, encrypt_ms, journal_ms, apply_ms, last_commit_ms, max_commit_ms, waits, wait_ms, cache_kib, background, cluster, fat_kib, aligned, segments. Parse by key; fields may be added |
 | `10 LIST_FILES` | Empty | count u32, then records: name length u16, UTF-8 name, size u64, modified time u64, ID[16] |
 | `20 UPLOAD_BEGIN` | name length u16, UTF-8 name, total size u64 | ID[16], chunk size u32 (4096) |
 | `21 UPLOAD_CHUNK` | ID[16], index u32, bytes | acknowledged index u32 |
