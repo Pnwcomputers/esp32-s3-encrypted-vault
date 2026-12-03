@@ -8,6 +8,13 @@ Dated sections before 1.0.0 record development history before the first release.
 
 ## [Unreleased]
 
+### CI
+- The checks are now named `build`, `test` and `lint`, the names main's branch
+  rules require, so pull requests no longer show as blocked on checks that
+  never ran. `lint` is new: Python syntax for `desktop`, `tests` and `tools`,
+  `bash -n` on shell scripts, and `git diff --check` on the change (whitespace
+  errors and leftover conflict markers).
+
 ### Firmware: drive speed
 - Every SD transfer now goes through an internal DMA-capable staging buffer.
   The ESP32-S3 SD host can't DMA from PSRAM, where the drive's caches live, so
