@@ -218,7 +218,7 @@ int main(void) {
     assert(!memcmp(find_block(s->commit_block,s->commit_plain,s->commit_count,base+3),want,4096));
     vault_drive_commit_run(); /* the committer finishes */
     assert(s_commit_state==COMMIT_OK && vault_drive_test_card_has(base));
-    bg_check(base+5,1);assert(!s->commit_count); /* collected */
+    bg_check(base+(cap>5?5:1),1);assert(!s->commit_count); /* collected */
     assert(vault_drive_read((uint64_t)(base+3)*4096,got,4096)==ESP_OK && !memcmp(got,mixed,4096));
     /* Filling the second cache while the first is still committing waits. */
     unsigned waits=bg_waits;

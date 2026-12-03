@@ -2,6 +2,8 @@
 
 The Waveshare **ESP32-S3-LCD-1.47** board's schematic identifies its onboard WS2812B-0807 RGB LED data input as **GPIO38**. This mapping is for the non-B `ESP32-S3-LCD-1.47` board only; do not assume it applies to similarly named revisions. Confirm the silkscreen and schematic for the physical board before flashing.
 
+The LILYGO T-Dongle-S3 build drives its APA102 LED instead (data GPIO40, clock GPIO39, per LILYGO's pin table) with the same patterns below.
+
 The firmware uses Espressif's `led_strip` component and a low-priority, non-blocking task. Calling `vault_status_led_set_state()` changes the requested state without adding sleeps to authentication or transfer handlers. LED output is deliberately brightness-limited.
 
 | State | Indicator | Firmware integration |

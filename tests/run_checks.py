@@ -114,22 +114,37 @@ with tempfile.TemporaryDirectory() as temp:
         str(main/'vault_runtime.c'), str(main/'vault_msc.c'),
         '-lcrypto', '-o', str(small_target)], check=True)
     subprocess.run([str(small_target)], check=True)
+    # Board without PSRAM (T-Dongle-S3 build): a 4-block write cache.
+    nopsram_root = Path(temp)/'msc-4-block-cache'
+    nopsram_root.mkdir()
+    nopsram_target = Path(temp)/'drive-test-4-block-cache'
+    subprocess.run(['gcc', '-std=gnu11', '-g', '-fsanitize=address,undefined',
+        '-Werror=implicit-function-declaration', '-I'+str(host/'include'), '-I'+str(main),
+        '-DVAULT_DRIVE_MAX_SECTORS=262144', '-DVAULT_DRIVE_TEST', '-DVAULT_DRIVE_CACHE_BLOCKS=4',
+        '-I'+str(host/'crypto_mock'), '-Wno-deprecated-declarations', '-DVAULT_MOUNT_POINT="'+str(nopsram_root)+'"', str(host/'test_drive.c'),
+        str(host/'support.c'), str(main/'vault_storage.c'), str(main/'vault_recovery.c'), str(main/'vault_config.c'),
+        str(main/'vault_runtime.c'), str(main/'vault_msc.c'),
+        '-lcrypto', '-o', str(nopsram_target)], check=True)
+    subprocess.run([str(nopsram_target)], check=True)
     # Previous release's drive code vs current code on one card directory.
     compat_root = Path(temp)/'compat'
     compat_root.mkdir()
     old_src = host/'legacy'/'vault_drive_v1_1_0.c'
     binaries = {}
-    for name, src in (('old', old_src), ('new', main/'vault_drive.c')):
+    for name, src, cache in (('old', old_src, 8), ('new', main/'vault_drive.c', 8),
+                             ('small', main/'vault_drive.c', 4)):
         binaries[name] = Path(temp)/f'compat-{name}'
         subprocess.run(['gcc', '-std=gnu11', '-g', '-fsanitize=address,undefined',
             '-Werror=implicit-function-declaration', '-I'+str(host/'include'), '-I'+str(main),
-            '-DVAULT_DRIVE_MAX_SECTORS=262144', '-DVAULT_DRIVE_TEST', '-DVAULT_DRIVE_CACHE_BLOCKS=8',
+            '-DVAULT_DRIVE_MAX_SECTORS=262144', '-DVAULT_DRIVE_TEST', f'-DVAULT_DRIVE_CACHE_BLOCKS={cache}',
             '-DDRIVE_SRC="'+str(src)+'"', '-DVAULT_MOUNT_POINT="'+str(compat_root)+'"',
             str(host/'test_drive_compat.c'), str(host/'support.c'), str(main/'vault_config.c'),
             '-lcrypto', '-o', str(binaries[name])], check=True)
-    for name, step in (('old', 'old-write'), ('new', 'new-verify'), ('new', 'new-write'), ('old', 'old-verify')):
+    for name, step in (('old', 'old-write'), ('new', 'new-verify'), ('new', 'new-write'), ('old', 'old-verify'),
+                       ('new', 'big-pending'), ('small', 'small-refuse'), ('new', 'big-replay')):
         subprocess.run([str(binaries[name]), step], check=True)
     print('Encrypted SD drive format compatible with the previous release in both directions', flush=True)
+    print('A journal too big for a 4-block cache is kept for the board that wrote it', flush=True)
     if shutil.which('fsck.fat'):
         subprocess.run(['fsck.fat', '-n', str(disk_root/'host-volume.img')], check=True)
     else:

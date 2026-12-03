@@ -1,5 +1,5 @@
 idf_component_register(
-    SRCS "main.c" "status_led.c" "vault_config.c" "vault_runtime.c"
+    SRCS "main.c" "status_led.c" "vault_st7735.c" "vault_config.c" "vault_runtime.c"
          "vault_crypto.c" "vault_storage.c" "vault_web.c" "cdc_protocol.c"
          "vault_drive.c" "vault_msc.c" "vault_ble.c" "vault_recovery.c"
     INCLUDE_DIRS "."

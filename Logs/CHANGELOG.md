@@ -8,6 +8,24 @@ Dated sections before 1.0.0 record development history before the first release.
 
 ## [Unreleased]
 
+### Firmware: LILYGO T-Dongle-S3 (second board, untested on hardware)
+- The firmware now builds for the LILYGO T-Dongle-S3 as well as the Waveshare
+  ESP32-S3-LCD-1.47. A `VAULT_BOARD` Kconfig choice and `vault_board.h` hold
+  each board's pins; `sdkconfig.defaults.tdongle_s3` selects the T-Dongle and
+  turns PSRAM off. Plain `idf.py build` still builds the Waveshare board, with
+  the same configuration as before.
+- T-Dongle screen: new ST7735 driver (`vault_st7735.c`) with LILYGO's panel
+  settings, landscape 160 x 80, an active-low backlight and a compact status
+  layout. Status LED: APA102 on GPIO40/39 next to the Waveshare WS2812.
+- Without PSRAM the USB drive's write cache is 4 blocks (16 KB) in internal
+  RAM, set by `VAULT_DRIVE_CACHE_BLOCKS`. A pending write batch too big for
+  that cache (left by a bigger board) is kept and reported as
+  `journal_too_large` instead of a generic open failure.
+- CI's `build` check builds both boards and uploads one download per board:
+  `esp32-vault-waveshare-s3-lcd-147-<commit>` and `esp32-vault-tdongle-s3-<commit>`.
+  Host tests add a 4-block cache run and a cross-cache journal check.
+- `tools/build_wsl.sh --board tdongle-s3`. Docs: `docs/T_DONGLE_S3.md`.
+
 ### CI
 - The checks are now named `build`, `test` and `lint`, the names main's branch
   rules require, so pull requests no longer show as blocked on checks that

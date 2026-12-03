@@ -5,6 +5,7 @@
 #include "esp_log.h"
 #include "esp_timer.h"
 #ifdef ESP_PLATFORM
+#include "sdkconfig.h"
 #include "esp_heap_caps.h"
 #endif
 #include <stdio.h>
@@ -40,9 +41,14 @@ static unsigned s_test_fetches; /* segment record reads, for read-ahead checks *
 #define VAULT_DRIVE_MAX_SECTORS 0xfffff800U
 #endif
 /* Dirty 4 KB blocks held in RAM (PSRAM) and committed together under one
- * batch journal; a flush writes at most this many data records. */
+ * batch journal; a flush writes at most this many data records. Boards
+ * without PSRAM set a small cache through Kconfig. */
 #ifndef VAULT_DRIVE_CACHE_BLOCKS
+#ifdef CONFIG_VAULT_DRIVE_CACHE_BLOCKS
+#define VAULT_DRIVE_CACHE_BLOCKS ((uint32_t)CONFIG_VAULT_DRIVE_CACHE_BLOCKS)
+#else
 #define VAULT_DRIVE_CACHE_BLOCKS 128U
+#endif
 #endif
 #define FALLBACK_CACHE_BLOCKS 4U
 static const char *TAG = "vault_drive";
@@ -359,7 +365,16 @@ static bool apply_batch(uint32_t count,bool write_root) {
 static bool replay_batch(rd_t *r,uint32_t *out_count,uint8_t iv[12],uint8_t tag[16]) {
     batch_prefix_t *p=(batch_prefix_t*)s->batch;entry_t *t=table();
     if(!rd_get(r,p,sizeof(*p)) || !rd_get(r,iv,12) || !rd_get(r,tag,16) ||
-       memcmp(p->magic,"VLTTXN3",8) || !p->count || p->count>2*s->cap) return false;
+       memcmp(p->magic,"VLTTXN3",8) || !p->count) return false;
+    if(p->count>2*s->cap) {
+        /* Written by a board with a bigger write cache (the card was moved
+         * without a safe eject). The journal is kept for that board. */
+        s_last_error="journal_too_large";
+        ESP_LOGE(TAG,"Unfinished write batch of %lu records is larger than this board can replay (%lu); "
+                 "put the card back in the board that wrote it and unlock once",
+                 (unsigned long)p->count,(unsigned long)(2*s->cap));
+        return false;
+    }
     uint32_t n=p->count;
     if(!rd_get(r,t,n*sizeof(entry_t)) || !rd_get(r,s->records,n*sizeof(record_t)) ||
        !rd_get(r,&s->root_record,sizeof(s->root_record))) return false;
@@ -429,8 +444,10 @@ static void initial_block(uint32_t block,uint8_t *p) {
     }
 }
 static void *big_calloc(size_t n) {
-#ifdef ESP_PLATFORM
+#if defined(ESP_PLATFORM) && defined(CONFIG_SPIRAM)
     return heap_caps_calloc(1,n,MALLOC_CAP_SPIRAM);
+#elif defined(ESP_PLATFORM)
+    return heap_caps_calloc(1,n,MALLOC_CAP_8BIT); /* no PSRAM: internal RAM */
 #else
     return calloc(1,n);
 #endif

@@ -14,7 +14,7 @@ typedef enum {
     VAULT_LED_RECOVERY_ERROR,
 } vault_led_state_t;
 
-/* Initializes the onboard WS2812 RGB LED and starts its non-blocking pattern task.
+/* Initializes the onboard RGB LED (WS2812 or APA102, per board) and starts its non-blocking pattern task.
  * A failure is reported to the log but does not prevent the vault UI from starting.
  */
 esp_err_t vault_status_led_init(void);

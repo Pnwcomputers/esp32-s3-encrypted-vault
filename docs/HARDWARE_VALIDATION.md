@@ -2,6 +2,8 @@
 
 Target: Waveshare ESP32-S3-LCD-1.47, without touch input. Retained source pins: LCD MOSI45/SCLK40/CS42/DC41/RST39/backlight48; SD CLK14/CMD15/D0=16/D1=18/D2=17/D3=21; RGB LED38. Verify the exact board revision and schematic. No navigation-button wiring is required.
 
+For the LILYGO T-Dongle-S3 build, repeat every step below on that board with its pins from [T_DONGLE_S3.md](T_DONGLE_S3.md), starting with that page's first boot checks. Also record free internal heap (`heap_caps_get_free_size(MALLOC_CAP_INTERNAL)` and its minimum) with Wi-Fi, Bluetooth, USB and the drive all active, and time a large copy to the drive.
+
 1. Build in ESP-IDF 5.5.5, resolve managed components and review warnings. Confirm 16 MB flash, the custom partition table, FAT long filenames, USB CDC and LVGL 9. Keep eFuse/security provisioning disabled.
 2. With expendable FAT32 test media, verify SD mounting and locked startup. Remove the card and verify that the controller stays accessible and reports an unavailable card without formatting anything.
 3. Connect via SoftAP, create a credential, lock, unlock with correct/wrong credentials and power-cycle. Verify Wi-Fi remains available throughout. Verify no hard-coded vault PIN works as a bypass.
