@@ -3,6 +3,7 @@
 #include "vault_crypto.h"
 #include "esp_vfs_fat.h"
 #include "esp_log.h"
+#include "esp_timer.h"
 #ifdef ESP_PLATFORM
 #include "esp_heap_caps.h"
 #endif
@@ -88,6 +89,12 @@ static struct {
     uint32_t *dirty_block;
     uint16_t *order;
     uint8_t *dirty_plain, *batch; /* batch: prefix followed by the entry table */
+    /* Second cache, handed to the background committer. While commit_count
+     * is nonzero its blocks are newer than the card and older than the
+     * active cache, and its arrays are read-only until collected. */
+    uint32_t *commit_block, commit_count;
+    uint16_t *commit_order;
+    uint8_t *commit_plain;
     record_t *records;
     int reader; /* read-only descriptor on read_segment, or -1 */
     uint8_t *stage;size_t stage_size;
@@ -99,6 +106,17 @@ static const char *s_last_error="none";
 const char *vault_drive_last_error(void) { return s_last_error; }
 static bool s_ready,s_creating,s_cached,s_map_cached,s_read_only;
 static uint32_t s_cache_block,s_map_segment;
+/* Background commit state. The committer only moves PENDING to OK/FAILED,
+ * under the I/O lock; the gate holder moves IDLE to PENDING (handoff) and
+ * OK/FAILED back to IDLE (collect). */
+enum { COMMIT_IDLE, COMMIT_PENDING, COMMIT_OK, COMMIT_FAILED };
+static volatile int s_commit_state;
+static const vault_drive_async_t *s_async;
+void vault_drive_set_async(const vault_drive_async_t *ops) { s_async=ops; }
+static void io_lock(void) { if(s_async)s_async->lock(); }
+static void io_unlock(void) { if(s_async)s_async->unlock(); }
+static struct { uint64_t commit_us,encrypt_us,journal_us,apply_us,wait_us;uint32_t commits,blocks,last_ms,max_ms,waits; } s_stats;
+static uint32_t ms(uint64_t us) { return (uint32_t)(us/1000); }
 static bool bit(const uint8_t *p,uint32_t i) { return (p[i/8]>>(i%8))&1; }
 static void setbit(uint8_t *p,uint32_t i) { p[i/8]|=1U<<(i%8); }
 static void segment_path(char *out,size_t n,uint32_t seg) { snprintf(out,n,VAULT_DIR "/usb-%05lu.enc",(unsigned long)seg); }
@@ -117,18 +135,29 @@ static void close_reader(void) {
 }
 static void release(void *p,size_t n) { if(p) { vault_secure_zero(p,n);free(p); } }
 static size_t batch_bytes(uint32_t cap) { return sizeof(batch_prefix_t)+2*cap*sizeof(entry_t); }
-/* Frees everything, discarding any unflushed blocks; used on failure paths. */
+static int commit_state(void) { io_lock();int st=s_commit_state;io_unlock();return st; }
+/* Blocks until a handed-off cache is no longer being committed. */
+static void await_commit(void) {
+    while(s && s->commit_count && commit_state()==COMMIT_PENDING) s_async->wait();
+}
+/* Frees everything, discarding any unflushed blocks; used on failure paths.
+ * Never called with the I/O lock held. */
 static void drop(void) {
+    await_commit();
     s_ready=s_creating=s_cached=s_map_cached=s_read_only=false;
     if(s) {
+        io_lock();
         close_reader();
         release(s->dirty_plain,(size_t)s->cap*BLOCK_BYTES);release(s->records,2*(size_t)s->cap*sizeof(record_t));
         release(s->batch,batch_bytes(s->cap));free(s->dirty_block);free(s->order);
+        release(s->commit_plain,(size_t)s->cap*BLOCK_BYTES);free(s->commit_block);free(s->commit_order);
         release(s->stage,s->stage_size);vault_gcm_destroy(s->gcm);
         vault_secure_zero(s,sizeof(*s));free(s);s=NULL;
+        s_commit_state=COMMIT_IDLE;
+        io_unlock();
     }
 }
-bool vault_drive_dirty(void) { return s && s->dirty_count; }
+bool vault_drive_dirty(void) { return s && (s->dirty_count || s->commit_count); }
 
 /* ---- SD I/O through the staging buffer ---- */
 static bool io_full(int fd,void *buf,size_t n,bool write_op) {
@@ -434,8 +463,25 @@ static bool allocate_write_cache(bool recovery) {
         s->batch = big_calloc(batch_bytes(cap));
         s->dirty_block = calloc(cap, sizeof(uint32_t));
         s->order = calloc(cap, sizeof(uint16_t));
-        if (s->dirty_plain && s->records && s->batch && s->dirty_block && s->order)
+        if (s->dirty_plain && s->records && s->batch && s->dirty_block && s->order) {
+            /* Optional second cache for background commits; without it,
+             * commits stay inline. */
+            if (s_async) {
+                s->commit_plain = big_calloc((size_t)cap * BLOCK_BYTES);
+                s->commit_block = calloc(cap, sizeof(uint32_t));
+                s->commit_order = calloc(cap, sizeof(uint16_t));
+                if (!s->commit_plain || !s->commit_block || !s->commit_order) {
+                    release(s->commit_plain, (size_t)cap * BLOCK_BYTES);
+                    free(s->commit_block);
+                    free(s->commit_order);
+                    s->commit_plain = NULL;
+                    s->commit_block = NULL;
+                    s->commit_order = NULL;
+                    ESP_LOGW(TAG, "No memory for a second write cache; commits will pause USB writes");
+                }
+            }
             return true;
+        }
         release(s->dirty_plain, (size_t)cap * BLOCK_BYTES);
         release(s->records, 2 * (size_t)cap * sizeof(record_t));
         release(s->batch, batch_bytes(cap));
@@ -483,6 +529,10 @@ esp_err_t vault_drive_open(const uint8_t key[32],bool create) {
         s->root.cluster_sectors=spc;
         uint64_t numerator=4*(sectors-32+2*spc),denominator=512*spc+8;
         s->root.fat_sectors=(numerator+denominator-1)/denominator;
+        /* Round the FAT up to whole 4 KiB blocks: the data area then starts on
+         * a block boundary, so cluster-aligned host I/O maps onto whole
+         * encrypted blocks instead of straddling two. */
+        s->root.fat_sectors=(s->root.fat_sectors+3)&~3U;
         memcpy(s->root_record.magic,"VLTDSK2",8);vault_crypto_random(s->root_record.uuid,16);
         if(!valid_root())goto fail;
         s_creating=true;return ESP_OK;
@@ -496,7 +546,14 @@ esp_err_t vault_drive_open(const uint8_t key[32],bool create) {
     if(!rd_begin(&r,ROOT))goto fail;
     bool ok=rd_end(&r,rd_get(&r,&s->root_record,sizeof(s->root_record)));
     if(!ok || crypt_root(false)!=ESP_OK || !valid_root())goto fail;
-    s_ready=true;return ESP_OK;
+    s_ready=true;
+    memset(&s_stats,0,sizeof(s_stats));
+    vault_drive_stats_t st;vault_drive_get_stats(&st);
+    ESP_LOGI(TAG,"Volume %lu MiB, %lu-byte clusters%s, FAT %lu KiB, %lu of %lu segments written",
+             (unsigned long)(s->root.sectors/2048),(unsigned long)st.cluster_bytes,
+             st.aligned?"":" (not 4 KiB aligned)",(unsigned long)st.fat_kib,(unsigned long)st.segments,
+             (unsigned long)((s->root.sectors/8+SEGMENT_BLOCKS-1)/SEGMENT_BLOCKS));
+    return ESP_OK;
 fail:
     drop();return ESP_FAIL;
 }
@@ -570,20 +627,22 @@ static esp_err_t load_plain(uint32_t block) {
     if(err==ESP_OK) { s_cache_block=block;s_cached=true; }
     return err;
 }
-/* Commits every cached block: encrypt records and updated maps, write one
- * durable batch journal, then apply it. Callers hold the runtime gate. */
-static esp_err_t flush_dirty(void) {
-    uint32_t n=s->dirty_count;
+/* Commits a set of cached blocks: encrypt records and updated maps, write one
+ * durable batch journal, then apply it. The caller holds the I/O lock, and
+ * keeps the set's contents until this returns; the set is left unchanged
+ * apart from its order array. */
+static esp_err_t flush_set(const uint32_t *blocks,uint16_t *order,const uint8_t *plain,uint32_t n) {
     if(!n)return ESP_OK;
+    int64_t t0=esp_timer_get_time();
     s_cached=s_map_cached=false;
     for(uint32_t i=0;i<n;i++) { /* insertion sort of slots by block number */
         uint16_t v=i;uint32_t j=i;
-        while(j && s->dirty_block[s->order[j-1]]>s->dirty_block[v]) { s->order[j]=s->order[j-1];j--; }
-        s->order[j]=v;
+        while(j && blocks[order[j-1]]>blocks[v]) { order[j]=order[j-1];j--; }
+        order[j]=v;
     }
     entry_t *t=table();uint32_t count=0;bool root_changed=false;
     for(uint32_t i=0;i<n;) {
-        uint32_t seg=s->dirty_block[s->order[i]]/SEGMENT_BLOCKS,map_entry=count++;
+        uint32_t seg=blocks[order[i]]/SEGMENT_BLOCKS,map_entry=count++;
         bool fresh=!bit(s->root.created,seg);
         record_t *map_record=&s->records[map_entry];
         if(fresh) memset(s->map,0,sizeof(s->map));
@@ -592,10 +651,10 @@ static esp_err_t flush_dirty(void) {
             if(!r && fetch(seg,0,1)) r=staged_record(seg,0);
             if(!r || crypt_record(false,seg,UINT32_MAX,r,s->map)!=ESP_OK)return ESP_FAIL;
         }
-        for(;i<n && s->dirty_block[s->order[i]]/SEGMENT_BLOCKS==seg;i++) {
-            uint16_t slot=s->order[i];uint32_t within=s->dirty_block[slot]%SEGMENT_BLOCKS;
+        for(;i<n && blocks[order[i]]/SEGMENT_BLOCKS==seg;i++) {
+            uint16_t slot=order[i];uint32_t within=blocks[slot]%SEGMENT_BLOCKS;
             setbit(s->map,within);t[count]=(entry_t){seg,within,0};
-            if(crypt_record(true,seg,within,&s->records[count++],s->dirty_plain+(size_t)slot*BLOCK_BYTES)!=ESP_OK)return ESP_FAIL;
+            if(crypt_record(true,seg,within,&s->records[count++],(uint8_t*)plain+(size_t)slot*BLOCK_BYTES)!=ESP_OK)return ESP_FAIL;
         }
         t[map_entry]=(entry_t){seg,UINT32_MAX,fresh};
         if(crypt_record(true,seg,UINT32_MAX,map_record,s->map)!=ESP_OK)return ESP_FAIL;
@@ -606,35 +665,111 @@ static esp_err_t flush_dirty(void) {
     memcpy(p->magic,"VLTTXN3",8);memcpy(p->uuid,s->root_record.uuid,16);p->count=count;p->reserved=0;
     vault_crypto_random(iv,12);
     if((root_changed && crypt_root(true)!=ESP_OK) || batch_tag(true,iv,tag,count)!=ESP_OK)return ESP_FAIL;
+    int64_t t1=esp_timer_get_time();
     seq_t w;
     if(!seq_begin(&w,JOURNAL ".tmp"))return ESP_FAIL;
     seq_put(&w,p,sizeof(*p));seq_put(&w,iv,12);seq_put(&w,tag,16);
     seq_put(&w,t,count*sizeof(entry_t));seq_put(&w,s->records,count*sizeof(record_t));
     seq_put(&w,&s->root_record,sizeof(s->root_record));
-    if(!seq_end(&w) || rename(JOURNAL ".tmp",JOURNAL)!=0 || vault_drive_test_stop(1) || !apply_batch(count,root_changed))
-        return ESP_FAIL;
-    vault_secure_zero(s->dirty_plain,(size_t)n*BLOCK_BYTES);s->dirty_count=0;
+    if(!seq_end(&w) || rename(JOURNAL ".tmp",JOURNAL)!=0 || vault_drive_test_stop(1))return ESP_FAIL;
+    int64_t t2=esp_timer_get_time();
+    if(!apply_batch(count,root_changed))return ESP_FAIL;
+    int64_t t3=esp_timer_get_time();
+    s_stats.commits++;s_stats.blocks+=n;
+    s_stats.encrypt_us+=t1-t0;s_stats.journal_us+=t2-t1;s_stats.apply_us+=t3-t2;s_stats.commit_us+=t3-t0;
+    s_stats.last_ms=ms(t3-t0);if(s_stats.last_ms>s_stats.max_ms)s_stats.max_ms=s_stats.last_ms;
+    if(t3-t0>=250000)
+        ESP_LOGW(TAG,"Slow commit of %lu blocks: %lu ms (encrypt %lu, journal %lu, apply %lu)",
+                 (unsigned long)n,(unsigned long)ms(t3-t0),(unsigned long)ms(t1-t0),
+                 (unsigned long)ms(t2-t1),(unsigned long)ms(t3-t2));
     return ESP_OK;
+}
+/* Commits the active cache inline. Gate held, I/O lock not held, and no
+ * handed-off cache outstanding (it would hold older data). */
+static esp_err_t flush_active(void) {
+    io_lock();
+    esp_err_t err=flush_set(s->dirty_block,s->order,s->dirty_plain,s->dirty_count);
+    if(err==ESP_OK) { vault_secure_zero(s->dirty_plain,(size_t)s->dirty_count*BLOCK_BYTES);s->dirty_count=0; }
+    io_unlock();
+    return err;
+}
+static bool background(void) { return s_async && s->commit_plain; }
+/* Retires a finished background commit. With wait, first blocks until the
+ * commit in progress finishes. Returns ESP_FAIL if it failed (the caller
+ * drops the drive); ESP_OK otherwise, including while still pending. */
+static esp_err_t collect(bool wait) {
+    if(!s || !s->commit_count)return ESP_OK;
+    int st;
+    while((st=commit_state())==COMMIT_PENDING) {
+        if(!wait)return ESP_OK;
+        s_async->wait();
+    }
+    vault_secure_zero(s->commit_plain,(size_t)s->commit_count*BLOCK_BYTES);
+    s->commit_count=0;s_commit_state=COMMIT_IDLE;
+    return st==COMMIT_OK?ESP_OK:ESP_FAIL;
+}
+/* Swaps the active cache with the (collected, empty) second cache and wakes
+ * the committer. The host keeps writing into the new active cache. */
+static void handoff(void) {
+    io_lock();
+    uint32_t *b=s->commit_block;uint16_t *o=s->commit_order;uint8_t *pl=s->commit_plain;
+    s->commit_block=s->dirty_block;s->commit_order=s->order;s->commit_plain=s->dirty_plain;
+    s->commit_count=s->dirty_count;
+    s->dirty_block=b;s->order=o;s->dirty_plain=pl;s->dirty_count=0;
+    s_commit_state=COMMIT_PENDING;
+    io_unlock();
+    s_async->kick();
+}
+void vault_drive_commit_run(void) {
+    io_lock();
+    if(s && s_commit_state==COMMIT_PENDING) {
+        esp_err_t err=flush_set(s->commit_block,s->commit_order,s->commit_plain,s->commit_count);
+        if(err!=ESP_OK)s_last_error="background_flush";
+        s_commit_state=err==ESP_OK?COMMIT_OK:COMMIT_FAILED;
+    }
+    io_unlock();
 }
 esp_err_t vault_drive_flush(void) {
     if(!s_ready || !s)return ESP_ERR_INVALID_STATE;
-    if(flush_dirty()!=ESP_OK) { s_last_error="flush";drop();return ESP_FAIL; }
+    if(collect(true)!=ESP_OK || flush_active()!=ESP_OK) { s_last_error="flush";drop();return ESP_FAIL; }
     return ESP_OK;
+}
+esp_err_t vault_drive_idle_flush(void) {
+    if(!s_ready || !s)return ESP_ERR_INVALID_STATE;
+    if(collect(false)!=ESP_OK) { drop();return ESP_FAIL; }
+    if(!s->dirty_count || s->commit_count)return ESP_OK; /* nothing new, or still committing */
+    if(background()) { handoff();return ESP_OK; }
+    return vault_drive_flush();
 }
 /* Flushes cached writes first; a drive that cannot flush is still closed. */
 void vault_drive_close(void) {
-    if(s_ready && s && s->dirty_count) (void)flush_dirty();
+    if(s_ready && s && collect(true)==ESP_OK && s->dirty_count) (void)flush_active();
     drop();
 }
-static uint8_t *cached_block(uint32_t block) {
-    for(uint32_t i=0;i<s->dirty_count;i++) if(s->dirty_block[i]==block)return s->dirty_plain+(size_t)i*BLOCK_BYTES;
+static uint8_t *find_block(const uint32_t *blocks,uint8_t *plain,uint32_t n,uint32_t block) {
+    for(uint32_t i=0;i<n;i++) if(blocks[i]==block)return plain+(size_t)i*BLOCK_BYTES;
     return NULL;
+}
+/* Makes room in a full active cache: hand it off (waiting first for the
+ * previous background commit), or commit it inline. */
+static esp_err_t make_room(void) {
+    if(!background())return flush_active();
+    if(s->commit_count && commit_state()==COMMIT_PENDING) {
+        int64_t started=esp_timer_get_time();
+        esp_err_t err=collect(true);
+        s_stats.waits++;s_stats.wait_us+=esp_timer_get_time()-started;
+        if(err!=ESP_OK)return err;
+    } else if(collect(false)!=ESP_OK) return ESP_FAIL;
+    handoff();
+    return ESP_OK;
 }
 static esp_err_t transfer(uint64_t offset,void *data,size_t size,bool write) {
     if(!s_ready || !s)return ESP_ERR_INVALID_STATE;
     if(write && s_read_only)return ESP_ERR_NOT_SUPPORTED;
     uint64_t capacity=(uint64_t)s->root.sectors*512;
     if((size && !data) || offset>capacity || size>capacity-offset)return ESP_ERR_INVALID_ARG;
+    /* A failed background commit closes the drive, as an inline one does. */
+    if(collect(false)!=ESP_OK) { drop();return ESP_FAIL; }
     if (write && size && !s->dirty_plain && !allocate_write_cache(false)) {
         s_last_error = "cache_alloc";
         return ESP_ERR_NO_MEM;
@@ -642,24 +777,40 @@ static esp_err_t transfer(uint64_t offset,void *data,size_t size,bool write) {
     uint8_t *p=data;
     while(size) {
         uint32_t block=offset/BLOCK_BYTES;size_t within=offset%BLOCK_BYTES,n=BLOCK_BYTES-within;if(n>size)n=size;
-        uint8_t *cached=cached_block(block);
+        uint8_t *cached=find_block(s->dirty_block,s->dirty_plain,s->dirty_count,block);
+        uint8_t *older=cached?NULL:find_block(s->commit_block,s->commit_plain,s->commit_count,block);
         if(write) {
             if(!cached) {
-                /* A full cache is committed synchronously: USB back-pressure. */
-                if(s->dirty_count==s->cap && flush_dirty()!=ESP_OK) { s_last_error="cache_full_flush";drop();return ESP_FAIL; }
-                if(n<BLOCK_BYTES && load_plain(block)!=ESP_OK) { vault_drive_close();return ESP_FAIL; }
-                uint32_t slot=s->dirty_count++;
-                s->dirty_block[slot]=block;cached=s->dirty_plain+(size_t)slot*BLOCK_BYTES;
-                if(n<BLOCK_BYTES) memcpy(cached,s->plain,BLOCK_BYTES);
+                /* A full cache is committed (or handed off): USB back-pressure. */
+                if(s->dirty_count==s->cap) {
+                    if(make_room()!=ESP_OK) { s_last_error="cache_full_flush";drop();return ESP_FAIL; }
+                    older=find_block(s->commit_block,s->commit_plain,s->commit_count,block);
+                }
+                uint32_t slot=s->dirty_count;
+                cached=s->dirty_plain+(size_t)slot*BLOCK_BYTES;
+                if(n<BLOCK_BYTES) {
+                    if(older) memcpy(cached,older,BLOCK_BYTES);
+                    else {
+                        io_lock();
+                        esp_err_t err=load_plain(block);
+                        if(err==ESP_OK)memcpy(cached,s->plain,BLOCK_BYTES);
+                        io_unlock();
+                        if(err!=ESP_OK) { vault_drive_close();return ESP_FAIL; }
+                    }
+                }
+                s->dirty_block[slot]=block;s->dirty_count++;
             }
             memcpy(cached+within,p,n);
             if(s_cached && s_cache_block==block)s_cached=false;
         } else if(cached) memcpy(p,cached+within,n);
-        else if(n==BLOCK_BYTES) { /* whole block: decrypt straight into the host buffer */
-            if(load_block(block,p)!=ESP_OK) { vault_drive_close();return ESP_FAIL; }
-        } else {
-            if(load_plain(block)!=ESP_OK) { vault_drive_close();return ESP_FAIL; }
-            memcpy(p,s->plain+within,n);
+        else if(older) memcpy(p,older+within,n);
+        else {
+            io_lock();
+            esp_err_t err;
+            if(n==BLOCK_BYTES) err=load_block(block,p); /* whole block: decrypt straight into the host buffer */
+            else if((err=load_plain(block))==ESP_OK) memcpy(p,s->plain+within,n);
+            io_unlock();
+            if(err!=ESP_OK) { vault_drive_close();return ESP_FAIL; }
         }
         offset+=n;p+=n;size-=n;
     }
@@ -667,3 +818,18 @@ static esp_err_t transfer(uint64_t offset,void *data,size_t size,bool write) {
 }
 esp_err_t vault_drive_read(uint64_t offset,void *data,size_t size) { return transfer(offset,data,size,false); }
 esp_err_t vault_drive_write(uint64_t offset,const void *data,size_t size) { return transfer(offset,(void*)data,size,true); }
+void vault_drive_get_stats(vault_drive_stats_t *out) {
+    if(!out)return;
+    memset(out,0,sizeof(*out));
+    out->commits=s_stats.commits;out->commit_blocks=s_stats.blocks;
+    out->commit_ms=ms(s_stats.commit_us);out->encrypt_ms=ms(s_stats.encrypt_us);
+    out->journal_ms=ms(s_stats.journal_us);out->apply_ms=ms(s_stats.apply_us);
+    out->last_commit_ms=s_stats.last_ms;out->max_commit_ms=s_stats.max_ms;
+    out->waits=s_stats.waits;out->wait_ms=ms(s_stats.wait_us);
+    if(!s || !(s_ready||s_creating))return;
+    out->cache_blocks=s->cap;out->background=background();
+    out->cluster_bytes=(uint32_t)s->root.cluster_sectors*512;out->fat_kib=s->root.fat_sectors/2;
+    out->aligned=s->root.fat_sectors%4==0;
+    uint32_t segs=(uint32_t)((s->root.sectors/8+SEGMENT_BLOCKS-1)/SEGMENT_BLOCKS);
+    for(uint32_t i=0;i<segs;i++)out->segments+=bit(s->root.created,i);
+}

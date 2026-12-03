@@ -5,6 +5,7 @@
 #include "vault_config.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "freertos/semphr.h"
 #include "esp_timer.h"
 #include "esp_log.h"
 #include "tusb.h"
@@ -23,15 +24,57 @@ void vault_msc_end_session(void) {
 }
 static int64_t s_last_write;
 static uint32_t s_reads,s_writes,s_errors,s_error_lba,s_error_size,s_max_ms;
+static uint64_t s_read_bytes,s_write_bytes,s_read_us,s_write_us;
 static int s_error_code;
 size_t vault_msc_diagnostics(char *out,size_t size) {
     if(!out || !size)return 0;
-    int n=snprintf(out,size,"ready=%u ro=%u reads=%lu writes=%lu errors=%lu error_lba=%lu error_bytes=%lu error=%d max_ms=%lu stage=%s",
+    vault_drive_stats_t st;vault_drive_get_stats(&st);
+    /* rd/wr: bytes moved and time spent inside the USB read/write callbacks.
+     * commit*: write-cache commits (encrypt, journal, apply phases); waits:
+     * host writes that waited for a background commit. */
+    int n=snprintf(out,size,"ready=%u ro=%u reads=%lu writes=%lu errors=%lu error_lba=%lu error_bytes=%lu error=%d max_ms=%lu stage=%s"
+        " rd_kib=%lu rd_ms=%lu wr_kib=%lu wr_ms=%lu commits=%lu commit_kib=%lu commit_ms=%lu encrypt_ms=%lu journal_ms=%lu"
+        " apply_ms=%lu last_commit_ms=%lu max_commit_ms=%lu waits=%lu wait_ms=%lu cache_kib=%lu background=%u"
+        " cluster=%lu fat_kib=%lu aligned=%u segments=%lu",
         vault_drive_ready(),vault_drive_read_only(),(unsigned long)s_reads,(unsigned long)s_writes,(unsigned long)s_errors,
         (unsigned long)s_error_lba,(unsigned long)s_error_size,s_error_code,
-        (unsigned long)s_max_ms,vault_drive_last_error());
+        (unsigned long)s_max_ms,vault_drive_last_error(),
+        (unsigned long)(s_read_bytes/1024),(unsigned long)(s_read_us/1000),
+        (unsigned long)(s_write_bytes/1024),(unsigned long)(s_write_us/1000),
+        (unsigned long)st.commits,(unsigned long)st.commit_blocks*4,(unsigned long)st.commit_ms,
+        (unsigned long)st.encrypt_ms,(unsigned long)st.journal_ms,(unsigned long)st.apply_ms,
+        (unsigned long)st.last_commit_ms,(unsigned long)st.max_commit_ms,(unsigned long)st.waits,(unsigned long)st.wait_ms,
+        (unsigned long)st.cache_blocks*4,st.background,(unsigned long)st.cluster_bytes,(unsigned long)st.fat_kib,
+        st.aligned,(unsigned long)st.segments);
     return n<0?0:(size_t)n<size?(size_t)n:size-1;
 }
+#ifdef ESP_PLATFORM
+/* Background committer: commits a full write cache while the host keeps
+ * writing into the second one. It takes only the drive's I/O lock, never
+ * the runtime gate. Host tests drive vault_drive_commit_run() directly. */
+static SemaphoreHandle_t s_io,s_done;
+static TaskHandle_t s_committer;
+static void io_lock(void) { xSemaphoreTake(s_io,portMAX_DELAY); }
+static void io_unlock(void) { xSemaphoreGive(s_io); }
+static void commit_kick(void) { xTaskNotifyGive(s_committer); }
+static void commit_wait(void) { xSemaphoreTake(s_done,portMAX_DELAY); }
+static const vault_drive_async_t s_async_ops={io_lock,io_unlock,commit_kick,commit_wait};
+static void commit_task(void *arg) {
+    for(;;) {
+        ulTaskNotifyTake(pdTRUE,portMAX_DELAY);
+        vault_drive_commit_run();
+        xSemaphoreGive(s_done);
+    }
+}
+/* Before the first drive open; without it commits stay inline. */
+static void start_committer(void) {
+    if(s_committer || vault_drive_ready())return;
+    s_io=xSemaphoreCreateMutex();s_done=xSemaphoreCreateBinary();
+    if(!s_io || !s_done) return;
+    if(xTaskCreate(commit_task,"usb_drive_commit",6144,NULL,4,&s_committer)!=pdPASS) { s_committer=NULL;return; }
+    vault_drive_set_async(&s_async_ops);
+}
+#endif
 static esp_err_t flush_drive(void) {
     int64_t started=esp_timer_get_time();
     esp_err_t err=vault_drive_flush();
@@ -64,8 +107,10 @@ static void flush_task(void *arg) {
     for(;;) {
         vTaskDelay(pdMS_TO_TICKS(250));
         vault_runtime_enter();
+        /* Hands idle writes to the committer and collects finished commits.
+         * On failure the drive closes and Windows sees no medium. */
         if(vault_drive_ready() && vault_drive_dirty() && esp_timer_get_time()-s_last_write>=FLUSH_IDLE_US)
-            (void)flush_drive(); /* On failure the drive closes and Windows sees no medium. */
+            (void)vault_drive_idle_flush();
         vault_runtime_leave();
     }
 }
@@ -75,6 +120,9 @@ esp_err_t vault_msc_connect(bool read_only) {
     if(!enabled() || !vault_storage_is_unlocked() || s_worker) return ESP_ERR_INVALID_STATE;
     if(!s_flusher) s_flusher=xTaskCreate(flush_task,"usb_drive_flush",4096,NULL,4,NULL)==pdPASS;
     if(!s_flusher) return ESP_ERR_NO_MEM;
+#ifdef ESP_PLATFORM
+    start_committer();
+#endif
     /* The host caches write protection at mount; changing it needs an eject. */
     if(vault_drive_ready()) return vault_drive_read_only()==read_only?ESP_OK:ESP_ERR_NOT_SUPPORTED;
     bool create=!vault_drive_exists();
@@ -138,6 +186,10 @@ static int32_t transfer(uint8_t lun,uint32_t lba,uint32_t offset,void *buffer,ui
     }
     int64_t elapsed=esp_timer_get_time()-started;
     if(write)s_writes++;else s_reads++;
+    if(err==ESP_OK) {
+        if(write) { s_write_bytes+=size;s_write_us+=elapsed; }
+        else { s_read_bytes+=size;s_read_us+=elapsed; }
+    }
     if(err!=ESP_OK && err!=ESP_ERR_NOT_SUPPORTED) { /* refused writes are not device errors */
         /* Preserve the first failure; later no-medium responses are fallout. */
         if(!s_errors) { s_error_lba=lba;s_error_size=size;s_error_code=err; }

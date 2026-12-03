@@ -155,7 +155,7 @@ no file contents or keys.
 The CDC command `02 GET_USB_DIAGNOSTICS` also returns transfer/error counters,
 the first failing transfer's LBA, size and result, maximum transfer time, and
 the retained storage failure stage (`map_io`, `map_auth`, `data_io`,
-`data_auth`, `flush` or `cache_full_flush`). It is available while locked and
+`data_auth`, `flush`, `cache_full_flush` or `background_flush`). It is available while locked and
 while the drive is exported. It cannot respond while the shared runtime gate
 or USB task is blocked, and counters reset on device restart. Collect before
 resetting when possible:
@@ -163,6 +163,13 @@ resetting when possible:
 ```sh
 python tools/usb_diagnostics.py --port COM14 --seconds 60
 ```
+
+For speed work, run it for the length of a large copy. `rd_kib`/`rd_ms` and
+`wr_kib`/`wr_ms` give device-side throughput (KiB divided by seconds). `waits`
+and `wait_ms` count how often and how long the host had to wait for a
+background commit; if `wait_ms` is most of `wr_ms`, commits are the
+bottleneck, and `encrypt_ms`, `journal_ms` and `apply_ms` show which part.
+`cluster`, `fat_kib` and `aligned` describe the open volume.
 
 The first write to a new 64 MiB segment allocates that whole file once, a short
 pause on top of the flush. Throughput after these changes has not yet been
