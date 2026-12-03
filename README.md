@@ -127,6 +127,7 @@ Target: **Waveshare ESP32-S3-LCD-1.47** (no touch), 16 MB flash, 8 MB embedded o
 4. **🟢 Press "Enable SD card drive"** once, then use **ESP32 VAULT** in File Explorer. Tick **Read-only (write block)** first if the computer should only read it. It uses nearly all currently free microSD capacity; user files are never stored in ESP32 flash. **Safely eject in Windows before locking**; automatic locking waits while the drive is connected. See [USB drive behavior & limits](docs/USB_DRIVE.md).
 5. **⚙️ Open Device settings** to change Wi-Fi name/password/channel, hidden SSID, idle lock, USB access, LED mode, screen brightness and rotation. Enter the current credential to save, then **Restart** from the page to apply network/USB/display changes.
 6. **🔑 Change the PIN/passphrase** separately using the old credential plus confirmation. This rewraps the data key without rewriting file contents.
+7. **🗝️ Create a recovery key** under **Recovery key** on the same page and keep it away from the device. If the PIN is forgotten, **Forgot your PIN?** on the lock screen unlocks with it and sets a new PIN. Details in [`docs/RECOVERY_KEY.md`](docs/RECOVERY_KEY.md).
 
 ### Flash a Release (no toolchain needed)
 
@@ -249,7 +250,7 @@ esp32-s3-encrypted-drive/
 
 **What it protects:** data at rest on a removed/copied card, and host access gated behind web unlock. **What it does not (yet):**
 
-- 🔑 A short numeric PIN is vulnerable to **offline guessing from a copied card**; PBKDF2 is 10,000 rounds and there is **no device-bound eFuse secret** or recovery-key wrapper.
+- 🔑 A short numeric PIN is vulnerable to **offline guessing from a copied card**; PBKDF2 is 10,000 rounds and there is **no device-bound eFuse secret**. Anyone holding the optional recovery key and the card can read the vault.
 - 🌐 The controller uses **HTTP over WPA2, not HTTPS**. The factory Wi-Fi password (`53cur3ty`) is compiled into the firmware and identical across un-reconfigured devices; **change it before trusting the device.** Anyone with USB access can operate the vault while it is globally unlocked.
 - 🕵️ Names and timestamps are encrypted in the catalog, but raw container headers, file counts, lengths, allocation and access patterns remain observable. Nonces are random 96-bit values, not a counter with a uniqueness guarantee.
 - 🚦 Retry delays are RAM-only and reset on power cycle. Settings live in NVS **without flash encryption**. Secure Boot, flash encryption, signed updates, FIDO keys and credential recovery are **not** implemented.
@@ -277,7 +278,7 @@ esp32-s3-encrypted-drive/
 - **🚦 Persistent anti-brute-force**; Attempt counters and lockout that survive power cycles, not RAM-only backoff.
 - **🧊 Platform hardening**; Secure Boot, flash encryption for NVS/settings, and signed OTA updates; enabled only after review and with documented recovery.
 - **🔙 Anti-rollback**; Monotonic version/nonce counters to resist restoring an older valid card image, and a defined nonce-allocation policy.
-- **🗝️ Recovery & 2FA**; An independent recovery-key wrapper and optional FIDO/WebAuthn security-key enrollment.
+- **🗝️ 2FA**; Optional FIDO/WebAuthn security-key enrollment. (The recovery key is done: [`docs/RECOVERY_KEY.md`](docs/RECOVERY_KEY.md).)
 - **🕵️ Metadata minimization**; Reduce observable file counts/lengths/allocation patterns where feasible.
 - **🔎 Independent security review**; A third-party audit before any non-disposable use.
 

@@ -11,6 +11,7 @@
 #include "vault_runtime.h"
 #include "vault_drive.h"
 #include "vault_msc.h"
+#include "vault_recovery.h"
 #include "cJSON.h"
 #include "esp_system.h"
 #include "freertos/FreeRTOS.h"
@@ -139,6 +140,23 @@ static esp_err_t api_status_handler(httpd_req_t *req) {
     return httpd_resp_send(req, resp, HTTPD_RESP_USE_STRLEN);
 }
 
+/* Successful unlock: count it, issue the browser session token and report it. */
+static esp_err_t start_session(httpd_req_t *req, const char *display_detail) {
+    vault_runtime_auth_result(true);
+    uint8_t token[32];
+    vault_crypto_random(token, sizeof(token));
+    hex_encode(token, sizeof(token), s_token);
+    vault_secure_zero(token, sizeof(token));
+    vault_runtime_touch();
+    vault_status_led_set_state(VAULT_LED_AUTH_SUCCESS);
+    if (s_display_cb) s_display_cb("UNLOCKED", display_detail);
+    char response[128];
+    snprintf(response, sizeof(response), "{\"success\":true,\"token\":\"%s\"}", s_token);
+    esp_err_t ret = httpd_resp_send(req, response, HTTPD_RESP_USE_STRLEN);
+    vault_secure_zero(response, sizeof(response));
+    return ret;
+}
+
 static esp_err_t api_unlock_handler(httpd_req_t *req) {
     char buf[256];
     if (!receive_body(req, buf, sizeof(buf))) return json_error(req, "400 Bad Request", "Invalid request body");
@@ -171,17 +189,7 @@ static esp_err_t api_unlock_handler(httpd_req_t *req) {
     vault_secure_zero(buf, sizeof(buf));
     httpd_resp_set_type(req, "application/json");
     if (err == ESP_OK) {
-        vault_runtime_auth_result(true);
-        uint8_t token[32];
-        vault_crypto_random(token, sizeof(token));
-        hex_encode(token, sizeof(token), s_token);
-        vault_secure_zero(token, sizeof(token));
-        vault_runtime_touch();
-        vault_status_led_set_state(VAULT_LED_AUTH_SUCCESS);
-        if (s_display_cb) s_display_cb("UNLOCKED", "Ad-Hoc Web Connected");
-        char response[128];
-        snprintf(response, sizeof(response), "{\"success\":true,\"token\":\"%s\"}", s_token);
-        return httpd_resp_send(req, response, HTTPD_RESP_USE_STRLEN);
+        return start_session(req, "Ad-Hoc Web Connected");
     } else if (creating || err != ESP_ERR_INVALID_STATE) {
         ESP_LOGE(TAG, "Vault %s failed: %d", creating ? "setup" : "unlock", (int)err);
         if (s_display_cb) s_display_cb("STORAGE ERROR", creating ? "Vault setup failed" : "Vault unlock failed");
@@ -495,6 +503,95 @@ static esp_err_t api_change_pin_handler(httpd_req_t *req) {
     return resp;
 }
 
+/* Recovery key: an independent wrapping of the data key (vault_recovery.c). */
+static esp_err_t api_recovery_get(httpd_req_t *req) {
+    vault_recovery_info_t info;
+    if (vault_recovery_info(&info) != ESP_OK)
+        return json_error(req, "500 Internal Server Error", "The recovery key file on the SD card is unreadable");
+    cJSON *o = cJSON_CreateObject();
+    cJSON_AddBoolToObject(o, "present", info.present);
+    if (info.present) cJSON_AddStringToObject(o, "key_id", info.key_id);
+    return send_json(req, o);
+}
+
+/* Reads {"current_pin": ...} and verifies it under the shared retry delay. */
+static bool recovery_authorized(httpd_req_t *req, esp_err_t *resp) {
+    char buf[160];
+    char pin[64] = {0};
+    bool ok = receive_body(req, buf, sizeof(buf)) && extract_json_str(buf, "current_pin", pin, sizeof(pin)) &&
+              check_credential(pin);
+    vault_secure_zero(pin, sizeof(pin));
+    vault_secure_zero(buf, sizeof(buf));
+    if (!ok) *resp = json_error(req, "403 Forbidden", "Credential rejected or retry delay active");
+    return ok;
+}
+
+static esp_err_t api_recovery_create(httpd_req_t *req) {
+    esp_err_t resp;
+    if (!recovery_authorized(req, &resp)) return resp;
+    char code[VAULT_RECOVERY_CODE_BUF], key_id[VAULT_RECOVERY_ID_BUF];
+    if (vault_storage_recovery_create(code, key_id) != ESP_OK)
+        return json_error(req, "500 Internal Server Error", "The recovery key could not be saved to the SD card");
+    char body[128];
+    snprintf(body, sizeof(body), "{\"success\":true,\"recovery_key\":\"%s\",\"key_id\":\"%s\"}", code, key_id);
+    resp = httpd_resp_send(req, body, HTTPD_RESP_USE_STRLEN);
+    vault_secure_zero(code, sizeof(code));
+    vault_secure_zero(body, sizeof(body));
+    return resp;
+}
+
+static esp_err_t api_recovery_remove(httpd_req_t *req) {
+    esp_err_t resp;
+    if (!recovery_authorized(req, &resp)) return resp;
+    if (vault_recovery_remove() != ESP_OK)
+        return json_error(req, "500 Internal Server Error", "The recovery key could not be removed from the SD card");
+    return httpd_resp_send(req, "{\"success\":true}", HTTPD_RESP_USE_STRLEN);
+}
+
+/* Public: unlock with the recovery key and set a new PIN in the same step. */
+static esp_err_t api_recovery_unlock(httpd_req_t *req) {
+    char buf[256];
+    if (!receive_body(req, buf, sizeof(buf))) return json_error(req, "400 Bad Request", "Invalid request body");
+    char code[64] = {0}, new_pin[64] = {0};
+    bool parsed = extract_json_str(buf, "recovery_key", code, sizeof(code)) &&
+                  extract_json_str(buf, "new_pin", new_pin, sizeof(new_pin));
+    vault_secure_zero(buf, sizeof(buf));
+    esp_err_t err = ESP_FAIL;
+    const char *status = NULL, *error = NULL;
+    if (!parsed) { status = "400 Bad Request"; error = "Enter the recovery key and a new PIN"; }
+    else if (!vault_storage_is_ready()) { status = "503 Service Unavailable"; error = vault_storage_unavailable_reason(); }
+    else if (!vault_storage_is_provisioned()) { status = "409 Conflict"; error = "This SD card has no vault yet"; }
+    else if (vault_storage_is_unlocked()) { status = "409 Conflict"; error = "The vault is already unlocked; change the PIN in the vault settings"; }
+    else if (strlen(new_pin) < 6 || strlen(new_pin) > 63) { status = "400 Bad Request"; error = "New credential must contain 6–63 UTF-8 bytes"; }
+    else if (!vault_runtime_auth_allowed()) { status = "429 Too Many Requests"; error = "Wait before trying again"; }
+    else err = vault_storage_unlock_with_recovery(code, new_pin);
+    vault_secure_zero(code, sizeof(code));
+    vault_secure_zero(new_pin, sizeof(new_pin));
+    if (status) return json_error(req, status, error);
+    switch (err) {
+    case ESP_OK:
+        ESP_LOGW(TAG, "Vault unlocked with the recovery key; PIN replaced");
+        return start_session(req, "Recovery key used");
+    /* A typo or wrong length is caught by the code's own check, before the card
+     * is read, so it reveals nothing about the key and is not counted. */
+    case ESP_ERR_INVALID_ARG:
+        return json_error(req, "400 Bad Request", "A recovery key has 30 letters and digits; check it and try again");
+    case ESP_ERR_INVALID_CRC:
+        return json_error(req, "400 Bad Request", "That recovery key has a typo; check each character");
+    case ESP_ERR_NOT_FOUND:
+        return json_error(req, "404 Not Found", "This SD card has no recovery key");
+    case ESP_ERR_INVALID_STATE:
+        vault_runtime_auth_result(false);
+        vault_status_led_set_state(VAULT_LED_AUTH_FAILURE);
+        if (s_display_cb) s_display_cb("AUTH FAILED", "Wrong recovery key");
+        return json_error(req, "403 Forbidden", "That recovery key does not match this SD card");
+    default:
+        ESP_LOGE(TAG, "Recovery unlock failed: %d", (int)err);
+        if (s_display_cb) s_display_cb("STORAGE ERROR", "Recovery unlock failed");
+        return json_error(req, "500 Internal Server Error", "The vault could not be read or updated; check the SD card");
+    }
+}
+
 static esp_err_t api_settings_get(httpd_req_t *req) {
     vault_config_t cfg; vault_config_get(&cfg);
     cJSON *o = cJSON_CreateObject();
@@ -585,7 +682,8 @@ static esp_err_t guarded_handler(httpd_req_t *req) {
     httpd_resp_set_hdr(req, "Cache-Control", "no-store");
     httpd_resp_set_hdr(req, "X-Content-Type-Options", "nosniff");
     httpd_resp_set_hdr(req, "X-Frame-Options", "DENY");
-    bool public = !strcmp(req->uri, "/") || !strcmp(req->uri, "/api/status") || !strcmp(req->uri, "/api/unlock");
+    bool public = !strcmp(req->uri, "/") || !strcmp(req->uri, "/api/status") || !strcmp(req->uri, "/api/unlock") ||
+                  !strcmp(req->uri, "/api/recovery/unlock");
     esp_err_t ret;
     char marker[8];
     if (req->method == HTTP_POST &&
@@ -599,7 +697,8 @@ static esp_err_t guarded_handler(httpd_req_t *req) {
               (strncmp(req->uri,"/api/files",10)==0 || strncmp(req->uri,"/api/upload",11)==0 ||
                strncmp(req->uri,"/api/download",13)==0 || strncmp(req->uri,"/api/delete",11)==0 ||
                !strcmp(req->uri,"/api/lock") || !strcmp(req->uri,"/api/restart") ||
-               !strcmp(req->uri,"/api/change_pin") || (!strcmp(req->uri,"/api/settings") && req->method==HTTP_POST))) {
+               !strcmp(req->uri,"/api/change_pin") || !strcmp(req->uri,"/api/recovery/create") ||
+               !strcmp(req->uri,"/api/recovery/remove") || (!strcmp(req->uri,"/api/settings") && req->method==HTTP_POST))) {
         ret=json_error(req,"409 Conflict","Safely eject the USB drive in Windows before locking, changing settings or using phone/client files");
     } else {
         esp_err_t (*handler)(httpd_req_t *) = (esp_err_t (*)(httpd_req_t *))req->user_ctx;
@@ -615,7 +714,7 @@ esp_err_t vault_web_start(void) {
     if (s_server) return ESP_OK;
 
     httpd_config_t config = HTTPD_DEFAULT_CONFIG();
-    config.max_uri_handlers = 16;
+    config.max_uri_handlers = 20;
     config.stack_size = 10240;
 
     esp_err_t ret = httpd_start(&s_server, &config);
@@ -638,6 +737,10 @@ esp_err_t vault_web_start(void) {
         { .uri = "/api/settings", .method = HTTP_POST, .handler = api_settings_post },
         { .uri = "/api/restart", .method = HTTP_POST, .handler = api_restart },
         { .uri = "/api/usb/connect", .method = HTTP_POST, .handler = api_usb_connect },
+        { .uri = "/api/recovery", .method = HTTP_GET, .handler = api_recovery_get },
+        { .uri = "/api/recovery/create", .method = HTTP_POST, .handler = api_recovery_create },
+        { .uri = "/api/recovery/remove", .method = HTTP_POST, .handler = api_recovery_remove },
+        { .uri = "/api/recovery/unlock", .method = HTTP_POST, .handler = api_recovery_unlock },
     };
 
     for (size_t i = 0; i < sizeof(uris) / sizeof(uris[0]); i++) {

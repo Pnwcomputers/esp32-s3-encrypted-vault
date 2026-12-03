@@ -1,7 +1,7 @@
 idf_component_register(
     SRCS "main.c" "status_led.c" "vault_config.c" "vault_runtime.c"
          "vault_crypto.c" "vault_storage.c" "vault_web.c" "cdc_protocol.c"
-         "vault_drive.c" "vault_msc.c" "vault_ble.c"
+         "vault_drive.c" "vault_msc.c" "vault_ble.c" "vault_recovery.c"
     INCLUDE_DIRS "."
     EMBED_TXTFILES "vault_index.html"
     PRIV_REQUIRES driver led_strip esp_lcd sdmmc fatfs vfs esp_tinyusb

@@ -50,6 +50,44 @@ int main(void) {
  assert(vault_storage_download_begin(rec.file_id,&total,&chunk,&chunks)==ESP_OK);assert(vault_storage_download_chunk(rec.file_id,0,out,&n)==ESP_OK);vault_storage_download_end(rec.file_id);
  assert(vault_storage_change_pin("123456","abcdef")==ESP_OK);
  vault_storage_lock();assert(vault_storage_unlock("123456")!=ESP_OK);assert(vault_storage_unlock("abcdef")==ESP_OK);
+ // Recovery key: create needs the current PIN and returns the code once.
+ vault_storage_lock();call("/api/unlock",HTTP_POST,"{\"pin\":\"abcdef\"}",NULL,api_unlock_handler);assert(strstr(r.response,"\"success\":true"));
+ call("/api/recovery",HTTP_GET,NULL,s_token,api_recovery_get);assert(strstr(r.response,"\"present\":false"));
+ call("/api/recovery/create",HTTP_POST,"{\"current_pin\":\"wrong!\"}",s_token,api_recovery_create);assert(strstr(r.status,"403"));
+ host_time+=40000000;call("/api/unlock",HTTP_POST,"{\"pin\":\"abcdef\"}",NULL,api_unlock_handler);assert(strstr(r.response,"\"success\":true")); // idle auto-lock ran
+ call("/api/recovery/create",HTTP_POST,"{\"current_pin\":\"abcdef\"}",s_token,api_recovery_create);assert(strstr(r.response,"\"success\":true"));
+ char rk[VAULT_RECOVERY_CODE_BUF],rk_id[VAULT_RECOVERY_ID_BUF];const char *rp=strstr(r.response,"\"recovery_key\":\"");assert(rp);memcpy(rk,rp+16,35);rk[35]=0;
+ rp=strstr(r.response,"\"key_id\":\"");assert(rp);memcpy(rk_id,rp+10,9);rk_id[9]=0;
+ call("/api/recovery",HTTP_GET,NULL,s_token,api_recovery_get);assert(strstr(r.response,"\"present\":true")&&strstr(r.response,rk_id));
+ { vault_meta_header_t before,after;FILE *mf=fopen(VAULT_META_PATH,"rb");assert(fread(&before,1,sizeof(before),mf)==sizeof(before));fclose(mf);
+   char again[VAULT_RECOVERY_CODE_BUF],again_id[VAULT_RECOVERY_ID_BUF];assert(vault_storage_recovery_create(again,again_id)==ESP_OK);
+   mf=fopen(VAULT_META_PATH,"rb");assert(fread(&after,1,sizeof(after),mf)==sizeof(after));fclose(mf);assert(!memcmp(&before,&after,sizeof(before))); // vault.meta untouched
+   assert(vault_recovery_unwrap(rk,(uint8_t*)out)==ESP_ERR_INVALID_STATE);strcpy(rk,again);strcpy(rk_id,again_id); } // replacing revokes the old code
+ // Lost PIN: typos and malformed keys are not counted; a wrong key is.
+ vault_storage_lock();
+ char body[256],typo[VAULT_RECOVERY_CODE_BUF];strcpy(typo,rk);typo[0]=typo[0]=='0'?'1':'0';
+ snprintf(body,sizeof(body),"{\"recovery_key\":\"%s\",\"new_pin\":\"zyxwvu\"}",typo);call("/api/recovery/unlock",HTTP_POST,body,NULL,api_recovery_unlock);
+ assert(strstr(r.status,"400")&&strstr(r.response,"typo")&&vault_runtime_auth_allowed()&&!vault_storage_is_unlocked());
+ call("/api/recovery/unlock",HTTP_POST,"{\"recovery_key\":\"ABCDE\",\"new_pin\":\"zyxwvu\"}",NULL,api_recovery_unlock);assert(strstr(r.status,"400")&&vault_runtime_auth_allowed());
+ snprintf(body,sizeof(body),"{\"recovery_key\":\"%s\",\"new_pin\":\"short\"}",rk);call("/api/recovery/unlock",HTTP_POST,body,NULL,api_recovery_unlock);assert(strstr(r.status,"400")&&!vault_storage_is_unlocked());
+ uint8_t other[16]={1,2,3};char wrong[VAULT_RECOVERY_CODE_BUF];assert(vault_recovery_encode(other,wrong)==ESP_OK);
+ snprintf(body,sizeof(body),"{\"recovery_key\":\"%s\",\"new_pin\":\"zyxwvu\"}",wrong);call("/api/recovery/unlock",HTTP_POST,body,NULL,api_recovery_unlock);
+ assert(strstr(r.status,"403")&&!vault_runtime_auth_allowed()&&!vault_storage_is_unlocked()&&vault_storage_unlock("abcdef")==ESP_OK);vault_storage_lock();
+ snprintf(body,sizeof(body),"{\"recovery_key\":\"%s\",\"new_pin\":\"zyxwvu\"}",rk);call("/api/recovery/unlock",HTTP_POST,body,NULL,api_recovery_unlock);assert(strstr(r.status,"429"));host_time+=40000000;
+ // The right key (typed loosely) unlocks, starts a session and replaces the PIN; data stays readable.
+ for(char *q=body+17;*q&&*q!='"';q++) if(*q>='A'&&*q<='Z')*q=(char)(*q-'A'+'a'); else if(*q=='-')*q=' ';
+ call("/api/recovery/unlock",HTTP_POST,body,NULL,api_recovery_unlock);assert(strstr(r.response,"\"success\":true")&&vault_storage_is_unlocked()&&vault_runtime_auth_allowed());
+ assert(vault_storage_download_begin(rec.file_id,&total,&chunk,&chunks)==ESP_OK);assert(vault_storage_download_chunk(rec.file_id,0,out,&n)==ESP_OK&&out[0]=='x');vault_storage_download_end(rec.file_id);
+ call("/api/recovery/unlock",HTTP_POST,body,NULL,api_recovery_unlock);assert(strstr(r.status,"409"));
+ vault_storage_lock();assert(vault_storage_unlock("abcdef")!=ESP_OK);assert(vault_storage_unlock("zyxwvu")==ESP_OK);
+ // Changing the PIN keeps the recovery key valid.
+ assert(vault_storage_change_pin("zyxwvu","abcdef")==ESP_OK);vault_storage_lock();
+ assert(vault_storage_unlock_with_recovery(rk,"abcdef")==ESP_OK);vault_storage_lock();assert(vault_storage_unlock("abcdef")==ESP_OK);
+ // Remove needs the PIN; afterwards only the PIN works.
+ call("/api/recovery/remove",HTTP_POST,"{\"current_pin\":\"abcdef\"}",s_token,api_recovery_remove);assert(strstr(r.response,"\"success\":true"));
+ call("/api/recovery",HTTP_GET,NULL,s_token,api_recovery_get);assert(strstr(r.response,"\"present\":false"));
+ vault_storage_lock();snprintf(body,sizeof(body),"{\"recovery_key\":\"%s\",\"new_pin\":\"zyxwvu\"}",rk);call("/api/recovery/unlock",HTTP_POST,body,NULL,api_recovery_unlock);
+ assert(strstr(r.status,"404")&&vault_runtime_auth_allowed());assert(vault_storage_unlock("abcdef")==ESP_OK);
  // Incomplete upload cannot commit; empty upload must include an authenticated empty chunk.
  unsigned char id[16];assert(vault_storage_upload_begin("short.bin",4097,id)==ESP_OK);assert(vault_storage_upload_chunk(id,0,(uint8_t*)data,13)!=ESP_OK);assert(vault_storage_upload_commit(id)!=ESP_OK);vault_storage_upload_abort(id);
  assert(vault_storage_upload_begin("empty.bin",0,id)==ESP_OK);assert(vault_storage_upload_chunk(id,0,NULL,0)==ESP_OK);assert(vault_storage_upload_commit(id)==ESP_OK);
@@ -95,5 +133,5 @@ int main(void) {
  assert(tud_msc_is_writable_cb(0));
  assert(tud_msc_start_stop_cb(0,0,false,true));
  call("/api/lock",HTTP_POST,"{}",token,api_lock_handler);assert(!vault_storage_is_unlocked());
- free(data);puts("Host firmware regression checks passed (fragmented HTTP, sessions, settings, storage, credentials, idle lock, USB ownership)");return 0;
+ free(data);puts("Host firmware regression checks passed (fragmented HTTP, sessions, settings, storage, credentials, recovery key, idle lock, USB ownership)");return 0;
 }

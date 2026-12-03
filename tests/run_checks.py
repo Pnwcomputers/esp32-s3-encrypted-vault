@@ -10,6 +10,7 @@ import tempfile
 import sys
 import argparse
 import shutil
+import os
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--python-only', action='store_true', help='Run portable desktop checks without Linux native dependencies')
 args = parser.parse_args()
@@ -47,8 +48,8 @@ with tempfile.TemporaryDirectory() as temp:
     subprocess.run([str(crypto_hw_target)], check=True)
     subprocess.run(['gcc', '-std=gnu11', '-g', '-fsanitize=address,undefined',
         '-Werror=implicit-function-declaration', '-I'+str(host/'include'), '-I'+str(main),
-        '-DVAULT_MOUNT_POINT="'+temp+'"', str(host/'test_web_storage.c'),
-        str(host/'support.c'), str(main/'vault_storage.c'), str(main/'vault_config.c'),
+        '-I'+str(host/'crypto_mock'), '-Wno-deprecated-declarations', '-DVAULT_MOUNT_POINT="'+temp+'"', str(host/'test_web_storage.c'),
+        str(host/'support.c'), str(main/'vault_storage.c'), str(main/'vault_recovery.c'), str(main/'vault_config.c'),
         str(main/'vault_runtime.c'), str(main/'vault_drive.c'), str(main/'vault_msc.c'),
         '-DVAULT_DRIVE_MAX_SECTORS=262144', '-lcrypto', '-l:libcjson.so.1', '-o', str(target)], check=True)
     subprocess.run([str(target)], check=True)
@@ -57,14 +58,46 @@ with tempfile.TemporaryDirectory() as temp:
         '-Werror=implicit-function-declaration', '-I'+str(host/'include'), '-I'+str(main),
         str(host/'test_config_migration.c'), str(host/'support.c'), '-lcrypto', '-o', str(config_target)], check=True)
     subprocess.run([str(config_target)], check=True)
+    # Recovery key: firmware C against the independent Python reference.
+    recovery_root = Path(temp)/'recovery'
+    recovery_root.mkdir()
+    recovery_target = Path(temp)/'recovery-test'
+    subprocess.run(['gcc', '-std=gnu11', '-g', '-fsanitize=address,undefined',
+        '-Werror=implicit-function-declaration', '-I'+str(host/'crypto_mock'),
+        '-I'+str(host/'include'), '-I'+str(main), '-DVAULT_MOUNT_POINT="'+str(recovery_root)+'"',
+        str(host/'test_recovery.c'), str(host/'support.c'), str(main/'vault_recovery.c'),
+        '-Wno-deprecated-declarations', '-lcrypto', '-o', str(recovery_target)], check=True)
+    subprocess.run([str(recovery_target), 'selftest'], check=True)
+    import recovery_reference as rk
+    for secret in (bytes(16), bytes([255])*16, bytes(range(16)), *(os.urandom(16) for _ in range(50))):
+        out = subprocess.run([str(recovery_target), 'encode', secret.hex()], check=True,
+                             capture_output=True, text=True).stdout.strip()
+        assert out == rk.encode(secret) and rk.decode(out) == secret, secret.hex()
+    assert rk.encode(bytes(range(16))) == '000G4-0R40M-30E20-9185G-R38E1-W7P8Z'
+    try:
+        import cryptography  # noqa: F401
+    except ImportError:
+        print('cryptography unavailable: Python recovery-key unwrap cross-check skipped.')
+    else:
+        dek = os.urandom(32)
+        code = subprocess.run([str(recovery_target), 'create', dek.hex()], check=True,
+                              capture_output=True, text=True).stdout.strip()
+        record_path = recovery_root/'vault'/'recovery.key'
+        assert rk.unwrap(record_path.read_bytes(), code) == dek
+        secret = os.urandom(16)
+        record_path.write_bytes(rk.wrap(dek, secret))
+        out = subprocess.run([str(recovery_target), 'unwrap', rk.encode(secret)], check=True,
+                             capture_output=True, text=True).stdout.strip()
+        assert out == dek.hex()
+    print('Recovery key format matches the Python reference in both directions', flush=True)
     disk_root = Path(temp)/'msc'
     disk_root.mkdir()
     disk_target = Path(temp)/'drive-test'
     subprocess.run(['gcc', '-std=gnu11', '-g', '-fsanitize=address,undefined',
         '-Werror=implicit-function-declaration', '-I'+str(host/'include'), '-I'+str(main),
         '-DVAULT_DRIVE_MAX_SECTORS=262144', '-DVAULT_DRIVE_TEST', '-DVAULT_DRIVE_CACHE_BLOCKS=8',
-        '-DVAULT_MOUNT_POINT="'+str(disk_root)+'"', str(host/'test_drive.c'),
-        str(host/'support.c'), str(main/'vault_storage.c'), str(main/'vault_config.c'),
+        '-I'+str(host/'crypto_mock'), '-Wno-deprecated-declarations', '-DVAULT_MOUNT_POINT="'+str(disk_root)+'"', str(host/'test_drive.c'),
+        str(host/'support.c'), str(main/'vault_storage.c'), str(main/'vault_recovery.c'), str(main/'vault_config.c'),
         str(main/'vault_runtime.c'), str(main/'vault_msc.c'),
         '-lcrypto', '-o', str(disk_target)], check=True)
     subprocess.run([str(disk_target)], check=True)
@@ -76,8 +109,8 @@ with tempfile.TemporaryDirectory() as temp:
     subprocess.run(['gcc', '-std=gnu11', '-g', '-fsanitize=address,undefined',
         '-Werror=implicit-function-declaration', '-I'+str(host/'include'), '-I'+str(main),
         '-DVAULT_DRIVE_MAX_SECTORS=262144', '-DVAULT_DRIVE_TEST', '-DVAULT_DRIVE_CACHE_BLOCKS=8',
-        '-DVAULT_DRIVE_STAGE_BYTES=8192', '-DVAULT_MOUNT_POINT="'+str(small_root)+'"', str(host/'test_drive.c'),
-        str(host/'support.c'), str(main/'vault_storage.c'), str(main/'vault_config.c'),
+        '-DVAULT_DRIVE_STAGE_BYTES=8192', '-I'+str(host/'crypto_mock'), '-Wno-deprecated-declarations', '-DVAULT_MOUNT_POINT="'+str(small_root)+'"', str(host/'test_drive.c'),
+        str(host/'support.c'), str(main/'vault_storage.c'), str(main/'vault_recovery.c'), str(main/'vault_config.c'),
         str(main/'vault_runtime.c'), str(main/'vault_msc.c'),
         '-lcrypto', '-o', str(small_target)], check=True)
     subprocess.run([str(small_target)], check=True)

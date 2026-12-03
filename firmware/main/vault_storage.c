@@ -1,6 +1,7 @@
 #include "vault_storage.h"
 #include "vault_drive.h"
 #include "vault_msc.h"
+#include "vault_recovery.h"
 #include <stdio.h>
 #include <string.h>
 #include <sys/stat.h>
@@ -827,12 +828,8 @@ esp_err_t vault_storage_get_record(const uint8_t *file_id, vault_file_record_t *
     return ESP_ERR_NOT_FOUND;
 }
 
-esp_err_t vault_storage_change_pin(const char *old_pin, const char *new_pin) {
-    if (!s_vault_unlocked) return ESP_ERR_INVALID_STATE;
-    if (!new_pin || strlen(new_pin) < 6 || strlen(new_pin) > 63 || !old_pin || !*old_pin) return ESP_ERR_INVALID_ARG;
-    esp_err_t check = vault_storage_verify_pin(old_pin);
-    if (check != ESP_OK) return check;
-
+/* Wrap dek under pin into a fresh vault.meta (new salt and nonce). */
+static esp_err_t write_pin_meta(const char *pin, const uint8_t dek[VAULT_KEY_SIZE]) {
     vault_meta_header_t meta = {0};
     meta.magic = VAULT_META_MAGIC;
     meta.version = 1;
@@ -842,7 +839,7 @@ esp_err_t vault_storage_change_pin(const char *old_pin, const char *new_pin) {
     vault_crypto_random(meta.iv, VAULT_IV_SIZE);
 
     uint8_t kek[VAULT_KEY_SIZE];
-    esp_err_t err = vault_crypto_kdf(new_pin, strlen(new_pin), meta.salt, VAULT_SALT_SIZE, meta.iterations, kek);
+    esp_err_t err = vault_crypto_kdf(pin, strlen(pin), meta.salt, VAULT_SALT_SIZE, meta.iterations, kek);
     if (err != ESP_OK) {
         vault_secure_zero(kek, sizeof(kek));
         return err;
@@ -852,16 +849,50 @@ esp_err_t vault_storage_change_pin(const char *old_pin, const char *new_pin) {
         kek,
         meta.iv, VAULT_IV_SIZE,
         (const uint8_t *)&meta.magic, sizeof(meta.magic),
-        s_vault_dek, VAULT_KEY_SIZE,
+        dek, VAULT_KEY_SIZE,
         meta.wrapped_dek,
         meta.tag, VAULT_TAG_SIZE
     );
     vault_secure_zero(kek, sizeof(kek));
-    if (err != ESP_OK) return err;
+    if (err == ESP_OK) err = write_meta(&meta);
+    vault_secure_zero(&meta, sizeof(meta));
+    return err;
+}
 
-    err = write_meta(&meta);
+esp_err_t vault_storage_change_pin(const char *old_pin, const char *new_pin) {
+    if (!s_vault_unlocked) return ESP_ERR_INVALID_STATE;
+    if (!new_pin || strlen(new_pin) < 6 || strlen(new_pin) > 63 || !old_pin || !*old_pin) return ESP_ERR_INVALID_ARG;
+    esp_err_t check = vault_storage_verify_pin(old_pin);
+    if (check != ESP_OK) return check;
+
+    esp_err_t err = write_pin_meta(new_pin, s_vault_dek);
     if (err != ESP_OK) return err;
 
     ESP_LOGI(TAG, "PIN successfully updated");
     return ESP_OK;
+}
+
+esp_err_t vault_storage_recovery_create(char *code, char *key_id) {
+    if (!s_ready || !s_vault_unlocked) return ESP_ERR_NOT_SUPPORTED;
+    return vault_recovery_create(s_vault_dek, code, key_id);
+}
+
+esp_err_t vault_storage_unlock_with_recovery(const char *code, const char *new_pin) {
+    if (!s_ready || s_vault_unlocked || !vault_storage_is_provisioned()) return ESP_ERR_NOT_SUPPORTED;
+    if (!new_pin || strlen(new_pin) < 6 || strlen(new_pin) > 63) return ESP_ERR_INVALID_SIZE;
+    uint8_t candidate[VAULT_KEY_SIZE];
+    esp_err_t err = vault_recovery_unwrap(code, candidate);
+    if (err != ESP_OK) return err;
+    /* Replace the forgotten PIN before unlocking, so an interruption after this
+     * point still leaves a vault the new PIN opens. The recovery key stays valid. */
+    if (write_pin_meta(new_pin, candidate) != ESP_OK) {
+        err = ESP_FAIL;
+    } else {
+        memcpy(s_vault_dek, candidate, sizeof(candidate));
+        s_vault_unlocked = true;
+        if (load_index() != ESP_OK) { vault_storage_lock(); err = ESP_FAIL; }
+    }
+    vault_secure_zero(candidate, sizeof(candidate));
+    if (err == ESP_OK) ESP_LOGI(TAG, "Vault unlocked with the recovery key; PIN replaced");
+    return err;
 }
