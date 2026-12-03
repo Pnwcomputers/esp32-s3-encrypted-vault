@@ -33,5 +33,25 @@ int main(void) {
  char longpin[100];memset(longpin,'x',sizeof(longpin));
  kdf_matches_openssl(longpin,64,salt,32,3);kdf_matches_openssl(longpin,65,salt,32,3);kdf_matches_openssl(longpin,100,salt,7,3);
  uint8_t dk[32];assert(vault_crypto_kdf("123456",6,salt,32,0,dk)==ESP_ERR_INVALID_ARG);
- puts("Crypto checks passed (ESP-IDF empty-message requirement, reusable GCM context, PBKDF2 vs OpenSSL)");
+#if VAULT_KDF_HW_SHA
+ {
+  /* Engine path: verified once against the portable path, then two engine
+   * blocks per iteration with the lock handed back every VAULT_KDF_HW_CHUNK. */
+  assert(s_kdf_hw_state==1 && !s_mock_sha_held);
+  unsigned long acquires=s_mock_sha_acquires,blocks=s_mock_sha_blocks;
+  kdf_matches_openssl("correct horse battery staple",28,salt,32,VAULT_PBKDF2_ROUNDS);
+  assert(s_mock_sha_blocks-blocks==2+2ul*(VAULT_PBKDF2_ROUNDS-1));
+  assert(s_mock_sha_acquires-acquires==1+(VAULT_PBKDF2_ROUNDS-2)/VAULT_KDF_HW_CHUNK);
+  /* One round never touches the engine. */
+  blocks=s_mock_sha_blocks;kdf_matches_openssl("passwd",6,(const uint8_t*)"salt",4,1);assert(s_mock_sha_blocks==blocks);
+  /* A failed self-test leaves the portable path in charge. */
+  s_kdf_hw_state=0;blocks=s_mock_sha_blocks;
+  kdf_matches_openssl("123456",6,salt,32,50);assert(s_mock_sha_blocks==blocks);
+  puts("Crypto checks passed with the SHA-engine PBKDF2 path (engine model vs OpenSSL)");
+ }
+#else
+ {
+  puts("Crypto checks passed (ESP-IDF empty-message requirement, reusable GCM context, PBKDF2 vs OpenSSL)");
+ }
+#endif
 }
