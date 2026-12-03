@@ -32,6 +32,27 @@ Dated sections before 1.0.0 record development history before the first release.
 - `sdkconfig.defaults`: 240 MHz CPU (was the 160 MHz default) and an 8 KiB
   TinyUSB MSC buffer (was 4 KiB). Delete an existing `firmware/sdkconfig` (or set
   these in menuconfig) to pick them up.
+- Background commits: when the 512 KiB write cache fills, it is handed to a
+  separate `usb_drive_commit` task and a second cache takes new writes, so the
+  host keeps writing while the previous batch is encrypted, journaled and
+  applied. Before, the USB write that filled the cache waited for the whole
+  commit, which is what made copies burst and then crawl. Reads see the newest
+  data in either cache. A failed background commit drops both caches and the
+  journal replays on the next open, as before. If the second cache can't be
+  allocated, the drive falls back to the old inline commit.
+- New volumes round the FAT up to a multiple of 4 sectors so the data area and
+  every cluster start on a 4 KiB record boundary (each cluster used to straddle
+  two records). The geometry is stored on the card, so existing volumes keep
+  theirs and still open.
+- Opening the drive logs the volume geometry: size, cluster size (and whether
+  it is aligned), FAT size and segments written. A large FAT with 4 KiB
+  clusters (volumes made before 1.1.0) is what makes Explorer take minutes to
+  mount; only a new volume fixes that.
+- USB diagnostics add device-side speed counters (`rd_kib`/`rd_ms`,
+  `wr_kib`/`wr_ms`), commit timing split into encrypt, journal and apply,
+  `waits`/`wait_ms` (time the host waited for a commit), `background`, and the
+  volume geometry. Commits of 250 ms or more log `Slow commit` with the split.
+  Boot logs `USB drive buffer N bytes`.
 - Hardware throughput and mount timings for these changes have not been
   measured yet. The 1.1.0 baseline was about 471 KB/s read, 302 KB/s write.
 
@@ -50,7 +71,8 @@ Dated sections before 1.0.0 record development history before the first release.
 - On-card drive format and journals are unchanged. A host test runs the frozen
   1.1.0 drive code and the current code against one card directory: current
   code replays a pending 1.1.0 journal, and 1.1.0 reads data written now.
-- New host checks: PBKDF2 vs OpenSSL, reusable GCM context, read-ahead
+- New host checks: background commit handoff, reads and partial writes against
+  a committing batch, failure and journal replay, PBKDF2 vs OpenSSL, reusable GCM context, read-ahead
   invalidation and SD-read batching, minimum staging buffer, write block at the
   drive/MSC/web layers, and settings migration.
 - `tools/verify_sd_encryption.py`: non-random records in segment files are now
