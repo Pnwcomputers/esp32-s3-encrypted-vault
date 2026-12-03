@@ -64,12 +64,13 @@ jobs:
           target: esp32s3
           path: firmware
           # Same sources with the no-PSRAM board overlay, in its own build
-          # directory and sdkconfig. `size` logs the internal RAM budget.
+          # directory and sdkconfig. `size` logs the internal RAM budget; it runs
+          # before merge-bin, which would read any word after it as a file.
           command: >-
             idf.py -B build-tdongle-s3 -D SDKCONFIG=build-tdongle-s3/sdkconfig
-            -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.defaults.tdongle_s3" build &&
+            -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.defaults.tdongle_s3" build size &&
             idf.py -B build-tdongle-s3 -D SDKCONFIG=build-tdongle-s3/sdkconfig
-            -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.defaults.tdongle_s3" merge-bin size
+            -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.defaults.tdongle_s3" merge-bin
       - name: Collect flashable firmware
         id: package
         run: |
