@@ -8,6 +8,6 @@ No buttons, touchscreen, eFuse programming or physical enrollment steps are requ
 
 ## Recovery limitations
 
-There is currently no independent recovery key or FIDO security-key wrapper. Losing the vault PIN/passphrase loses access to files. Changing/resetting Wi-Fi settings or NVS does not recover the data key. Preserve backups and original SD media before recovery experiments. Metadata and catalog backup renames are for interrupted writes, not forgotten-credential recovery.
+An optional recovery key can unlock the vault and set a new PIN when the PIN/passphrase is forgotten: create it from the unlocked browser session and store it away from the device (see [RECOVERY_KEY.md](RECOVERY_KEY.md)). Without a recovery key, losing the PIN/passphrase loses access to files. There is no FIDO security-key wrapper. Changing/resetting Wi-Fi settings or NVS does not recover the data key. Preserve backups and original SD media before recovery experiments. Metadata and catalog backup renames are for interrupted writes, not forgotten-credential recovery.
 
-Independent high-entropy recovery wrapping and device-bound key derivation remain future design work. Secure Boot and flash encryption are not enabled by this source, and no eFuse-changing commands are included.
+Device-bound key derivation remains future design work. Secure Boot and flash encryption are not enabled by this source, and no eFuse-changing commands are included.

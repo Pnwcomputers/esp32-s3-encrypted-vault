@@ -7,7 +7,7 @@
 - `DEK`: random 256-bit data-encryption key; encrypts file chunks.
 - `device_secret`: unique HMAC key provisioned into a supported ESP32-S3 eFuse key block with appropriate purpose and read protection. Application must call the supported hardware HMAC interface; it must not expect to read the secret bytes.
 - `PIN wrapping key`: derived using a documented, reviewed construction combining the PIN, random per-vault salt, and device-secret output. This design must be reviewed before claiming offline-guess resistance.
-- `recovery wrapping key`: derived from a separate high-entropy recovery secret and a separate random salt using a password-KDF suitable for high-entropy input.
+- `recovery wrapping key`: derived from a separate high-entropy recovery secret and a separate random salt using a password-KDF suitable for high-entropy input. Implemented without the device secret as `/vault/recovery.key`; see RECOVERY_KEY.md.
 - Store independent wrapped copies of the DEK for PIN and recovery paths. Never store the DEK in plaintext on SD or send it over USB.
 
 ## Caution about PIN KDF design

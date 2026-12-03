@@ -15,6 +15,20 @@ Dated sections before 1.0.0 record development history before the first release.
   `bash -n` on shell scripts, and `git diff --check` on the change (whitespace
   errors and leftover conflict markers).
 
+### Firmware: recovery key
+- Optional recovery key for a forgotten PIN: a random 128-bit secret shown once
+  as 30 characters in six groups of five (Crockford base32 with a built-in typo
+  check). Create, replace or remove it from the device page with the current
+  PIN; Copy, Download .txt and Print are offered when it is shown.
+- **Forgot your PIN?** on the lock screen unlocks with the recovery key and sets
+  a new PIN in the same step. Typos are caught before the card is read and are
+  not counted; a wrong key shares the PIN's retry delay.
+- Stored as a separate `/vault/recovery.key` (AES-256-GCM wrap of the data key).
+  `vault.meta`, the index and file contents are unchanged, so existing cards and
+  older firmware are unaffected. Format: docs/RECOVERY_KEY.md.
+- New endpoints: `GET /api/recovery`, `POST /api/recovery/create`,
+  `POST /api/recovery/remove`, public `POST /api/recovery/unlock`.
+
 ### Firmware: drive speed
 - Every SD transfer now goes through an internal DMA-capable staging buffer.
   The ESP32-S3 SD host can't DMA from PSRAM, where the drive's caches live, so

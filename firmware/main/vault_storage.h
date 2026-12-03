@@ -175,6 +175,21 @@ esp_err_t vault_storage_get_record(const uint8_t *file_id, vault_file_record_t *
  */
 esp_err_t vault_storage_change_pin(const char *old_pin, const char *new_pin);
 
+/**
+ * Create or replace the recovery key (vault_recovery.h) for the unlocked vault.
+ * code (36 bytes) receives the only copy of the code; callers must erase it.
+ * key_id receives 10 bytes. ESP_ERR_NOT_SUPPORTED unless ready and unlocked.
+ */
+esp_err_t vault_storage_recovery_create(char *code, char *key_id);
+
+/**
+ * Unlock with the recovery key and replace the PIN wrapping with new_pin.
+ * Returns vault_recovery_unwrap()'s codes for a malformed, mistyped, missing or
+ * wrong key; ESP_ERR_INVALID_SIZE for an unusable new PIN; ESP_ERR_NOT_SUPPORTED
+ * when not ready, not provisioned or already unlocked; ESP_FAIL for card errors.
+ */
+esp_err_t vault_storage_unlock_with_recovery(const char *code, const char *new_pin);
+
 #ifdef __cplusplus
 }
 #endif
