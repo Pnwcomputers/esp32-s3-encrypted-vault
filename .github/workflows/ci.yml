@@ -5,8 +5,11 @@ on:
   pull_request:
     branches: [main]
 
+# Job names are the check names that main's branch rules require:
+# build, test and lint. Renaming a job breaks merging until the rule changes.
 jobs:
   host-regressions:
+    name: test
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -17,9 +20,31 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y build-essential libssl-dev libcjson-dev dosfstools
       - name: Python and sanitized firmware regressions
         run: python tests/run_checks.py
-      - name: Compile Python entry points
-        run: python -m compileall -q desktop tests
+  lint:
+    name: lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Python syntax (desktop, tests, tools)
+        run: python -m compileall -q desktop tests tools
+      - name: Shell script syntax
+        run: git ls-files -z '*.sh' | xargs -0 -r -n1 bash -n
+      - name: No new whitespace errors or conflict markers
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [ -n "$BASE" ] && git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            git diff --check "$BASE" HEAD
+          else
+            echo "No earlier commit to compare against; skipped."
+          fi
   firmware:
+    name: build
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
