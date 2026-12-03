@@ -37,6 +37,14 @@ with tempfile.TemporaryDirectory() as temp:
         '-I'+str(host/'include'), '-I'+str(main), str(host/'test_crypto_buffers.c'), '-Wno-deprecated-declarations', '-lcrypto',
         '-o', str(crypto_target)], check=True)
     subprocess.run([str(crypto_target)], check=True)
+    # Same checks through the SHA-engine PBKDF2 path (ESP32-S3 build), with a
+    # host model of the engine's digest-state save/restore.
+    crypto_hw_target = Path(temp)/'crypto-test-sha-engine'
+    subprocess.run(['gcc', '-std=gnu11', '-g', '-fsanitize=address,undefined',
+        '-Werror=implicit-function-declaration', '-I'+str(host/'crypto_mock'),
+        '-I'+str(host/'include'), '-I'+str(main), str(host/'test_crypto_buffers.c'), '-Wno-deprecated-declarations',
+        '-DVAULT_KDF_HW_SHA=1', '-lcrypto', '-o', str(crypto_hw_target)], check=True)
+    subprocess.run([str(crypto_hw_target)], check=True)
     subprocess.run(['gcc', '-std=gnu11', '-g', '-fsanitize=address,undefined',
         '-Werror=implicit-function-declaration', '-I'+str(host/'include'), '-I'+str(main),
         '-DVAULT_MOUNT_POINT="'+temp+'"', str(host/'test_web_storage.c'),

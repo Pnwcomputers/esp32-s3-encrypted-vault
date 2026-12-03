@@ -22,6 +22,13 @@ Dated sections before 1.0.0 record development history before the first release.
 - Unlock: PBKDF2-HMAC-SHA256 reuses the hashed HMAC pad states, halving SHA-256
   work per iteration. Output is identical (checked against OpenSSL); existing
   PINs, iteration count and vault files are unchanged.
+- Unlock: PBKDF2 iterations now run on the SHA engine directly (the pattern
+  ESP-IDF's own fast WPA2 key derivation uses): the pad midstates are written
+  back to the engine before each one-block hash, instead of every hash taking
+  the shared SHA/AES lock, enabling the peripheral clock and going through
+  mbedTLS. The engine path is checked once per boot against the portable path
+  and falls back to it on any mismatch, so it can only cost speed, never a
+  wrong key. Output is unchanged; host tests check both paths against OpenSSL.
 - `sdkconfig.defaults`: 240 MHz CPU (was the 160 MHz default) and an 8 KiB
   TinyUSB MSC buffer (was 4 KiB). Delete an existing `firmware/sdkconfig` (or set
   these in menuconfig) to pick them up.
