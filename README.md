@@ -279,6 +279,11 @@ esp32-s3-encrypted-drive/
 - **🕵️ Metadata minimization**; Reduce observable file counts/lengths/allocation patterns where feasible.
 - **🔎 Independent security review**; A third-party audit before any non-disposable use.
 
+### 🧩 Hardware & Apps
+
+- **🔌 LILYGO T-Dongle-S3 support**; Build the same firmware for the T-Dongle-S3 USB stick as well as the Waveshare board, through a per-board pin/display/LED layer. The main hurdle is that the T-Dongle-S3 has no PSRAM, so the drive's memory use has to shrink. Details in [`docs/ROADMAP_BOARDS_AND_ANDROID.md`](docs/ROADMAP_BOARDS_AND_ANDROID.md).
+- **📱 Android manager app**; Connect to, control and manage the vault from a phone instead of joining its Wi-Fi and opening a browser, including a way to recover the encrypted microSD card on another device if the board breaks. [Goals](docs/ROADMAP_BOARDS_AND_ANDROID.md#2-android-manager-app).
+
 ## 🤝 Contributing
 
 Contributions are welcome; see [`.github/CONTRIBUTING.md`](.github/CONTRIBUTING.md):
