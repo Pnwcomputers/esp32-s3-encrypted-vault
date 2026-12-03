@@ -109,6 +109,8 @@ Target: **Waveshare ESP32-S3-LCD-1.47** (no touch), 16 MB flash, 8 MB embedded o
 | **microSD (SDMMC 4-bit)** | CLK / CMD / D0 / D1 / D2 / D3 | 14 / 15 / 16 / 18 / 17 / 21 |
 | **RGB status LED (WS2812)** | DIN | 38 |
 
+**Second board (untested on hardware): LILYGO T-Dongle-S3**, 16 MB flash, no PSRAM, ST7735 160 x 80 screen, APA102 LED. Build it with the `sdkconfig.defaults.tdongle_s3` overlay; pins, flashing, first-boot checks and its limits are in [`docs/T_DONGLE_S3.md`](docs/T_DONGLE_S3.md).
+
 ## 🚀 Getting Started
 
 ### Prerequisites
@@ -163,6 +165,13 @@ bash tools/build_wsl.sh --clean-config   # verify the committed sdkconfig defaul
 
 Outputs are copied to `artifacts/firmware/`. This helper builds **without** flashing.
 
+**LILYGO T-Dongle-S3:** add the board overlay and use its own build directory (or `bash tools/build_wsl.sh --board tdongle-s3`):
+
+```sh
+idf.py -B build-tdongle-s3 -D SDKCONFIG=build-tdongle-s3/sdkconfig \
+  -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.defaults.tdongle_s3" build
+```
+
 ### Desktop Tools (USB CDC)
 
 From the repository root, install `desktop/requirements.txt`, then:
@@ -204,6 +213,7 @@ See [validation results](docs/VALIDATION.md) and the [remaining hardware checks]
 | Android Bluetooth unlock | [Android app](android/README.md) |
 | USB CDC wire protocol | [`docs/PROTOCOL.md`](docs/PROTOCOL.md) |
 | Status LED patterns | [`docs/STATUS_LED.md`](docs/STATUS_LED.md) |
+| LILYGO T-Dongle-S3 board | [`docs/T_DONGLE_S3.md`](docs/T_DONGLE_S3.md) |
 | Setup & recovery | [`docs/PROVISIONING_AND_RECOVERY.md`](docs/PROVISIONING_AND_RECOVERY.md) |
 | Security model & limits | [`docs/THREAT_MODEL.md`](docs/THREAT_MODEL.md) |
 | Proposed key design (future) | [`docs/KEY_DESIGN.md`](docs/KEY_DESIGN.md) |
@@ -231,9 +241,12 @@ esp32-s3-encrypted-drive/
 │   │   ├── cdc_protocol.*         # USB CDC file-transfer protocol
 │   │   ├── vault_config.*         # NVS-backed settings
 │   │   ├── vault_runtime.*        # Serialization gate + idle lock
-│   │   └── status_led.*           # GPIO38 WS2812 status LED
+│   │   ├── vault_board.h          # Per-board pins (Waveshare / T-Dongle-S3)
+│   │   ├── vault_st7735.*         # T-Dongle-S3 screen driver
+│   │   └── status_led.*           # WS2812 or APA102 status LED
 │   ├── partitions.csv             # Custom 16 MB partition table
 │   ├── sdkconfig.defaults         # Pinned build config (incl. PSRAM)
+│   ├── sdkconfig.defaults.tdongle_s3  # T-Dongle-S3 overlay (no PSRAM)
 │   └── dependencies.lock          # Resolved component versions
 ├── desktop/                       # Python CLI + GUI + protocol
 ├── tests/                         # Python + native (ASan/UBSan) regressions
@@ -284,7 +297,7 @@ esp32-s3-encrypted-drive/
 
 ### 🧩 Hardware & Apps
 
-- **🔌 LILYGO T-Dongle-S3 support**; Build the same firmware for the T-Dongle-S3 USB stick as well as the Waveshare board, through a per-board pin/display/LED layer. The main hurdle is that the T-Dongle-S3 has no PSRAM, so the drive's memory use has to shrink. Details in [`docs/ROADMAP_BOARDS_AND_ANDROID.md`](docs/ROADMAP_BOARDS_AND_ANDROID.md).
+- **🔌 LILYGO T-Dongle-S3 support** (builds; hardware validation pending); The same firmware builds for the T-Dongle-S3 USB stick through a per-board pin/display/LED layer, with a 16 KB write cache because the board has no PSRAM. Still to do: hardware checks, a measured RAM budget, and release packages. See [`docs/T_DONGLE_S3.md`](docs/T_DONGLE_S3.md) and [`docs/ROADMAP_BOARDS_AND_ANDROID.md`](docs/ROADMAP_BOARDS_AND_ANDROID.md).
 - **📱 Android manager app**; Connect to, control and manage the vault from a phone instead of joining its Wi-Fi and opening a browser, including a way to recover the encrypted microSD card on another device if the board breaks. [Goals](docs/ROADMAP_BOARDS_AND_ANDROID.md#2-android-manager-app).
 
 ## 🤝 Contributing

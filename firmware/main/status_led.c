@@ -6,13 +6,17 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "esp_log.h"
-#include "led_strip.h"
 #include "portmacro.h"
+#include "vault_board.h"
+#if VAULT_LED_APA102
+#include "driver/gpio.h"
+#else
+#include "led_strip.h"
+#endif
 
-/* Waveshare ESP32-S3-LCD-1.47 schematic: onboard WS2812B-0807 data is GPIO38.
- * This is not the 1.47B variant's LCD backlight pin map; confirm the board label.
- */
-#define VAULT_RGB_GPIO          38
+/* LED pins come from vault_board.h: a WS2812 on the Waveshare board, an
+ * APA102 (data + clock) on the T-Dongle-S3. */
+#define VAULT_RGB_GPIO          VAULT_LED_DATA_GPIO
 #define VAULT_RGB_LED_COUNT     1
 #define VAULT_LED_TASK_STACK    3072
 #define VAULT_LED_TASK_PRIORITY 3
@@ -20,7 +24,6 @@
 #define VAULT_LED_MAX_BRIGHTNESS 40U
 
 static const char *TAG = "vault_status_led";
-static led_strip_handle_t s_strip;
 static portMUX_TYPE s_state_mux = portMUX_INITIALIZER_UNLOCKED;
 static vault_led_state_t s_state = VAULT_LED_LOCKED;
 static uint32_t s_generation;
@@ -37,9 +40,82 @@ static uint8_t breathe(uint32_t elapsed_ms, uint32_t period_ms,
     return (uint8_t)(low + ((uint32_t)(high - low) * distance) / half);
 }
 
+#if VAULT_LED_APA102
+/* APA102 driven by bit-banging its two pins: start frame, one LED frame
+ * (0xE0 | 5-bit global brightness, then blue, green, red), end frame.
+ * One LED takes about 100 clock edges, so no SPI peripheral is needed. */
+static bool s_led_ready;
+
+static void apa102_byte(uint8_t value)
+{
+    for (int bit = 7; bit >= 0; bit--) {
+        gpio_set_level(VAULT_LED_DATA_GPIO, (value >> bit) & 1);
+        gpio_set_level(VAULT_LED_CLOCK_GPIO, 1);
+        gpio_set_level(VAULT_LED_CLOCK_GPIO, 0);
+    }
+}
+
+static esp_err_t led_hw_init(void)
+{
+    const gpio_config_t pins = {
+        .pin_bit_mask = (1ULL << VAULT_LED_DATA_GPIO) | (1ULL << VAULT_LED_CLOCK_GPIO),
+        .mode = GPIO_MODE_OUTPUT,
+    };
+    esp_err_t err = gpio_config(&pins);
+    if (err != ESP_OK) return err;
+    gpio_set_level(VAULT_LED_CLOCK_GPIO, 0);
+    s_led_ready = true;
+    return ESP_OK;
+}
+
+static bool led_hw_ready(void) { return s_led_ready; }
+
+static esp_err_t led_hw_write(uint8_t red, uint8_t green, uint8_t blue)
+{
+    for (int i = 0; i < 4; i++) apa102_byte(0x00);
+    apa102_byte(0xE0 | 31);
+    apa102_byte(blue);
+    apa102_byte(green);
+    apa102_byte(red);
+    for (int i = 0; i < 4; i++) apa102_byte(0xFF);
+    return ESP_OK;
+}
+#else
+static led_strip_handle_t s_strip;
+
+static esp_err_t led_hw_init(void)
+{
+    const led_strip_config_t strip_config = {
+        .strip_gpio_num = VAULT_RGB_GPIO,
+        .max_leds = VAULT_RGB_LED_COUNT,
+        .led_model = LED_MODEL_WS2812,
+        .color_component_format = LED_STRIP_COLOR_COMPONENT_FMT_GRB,
+        .flags = { .invert_out = false },
+    };
+    const led_strip_rmt_config_t rmt_config = {
+        .clk_src = RMT_CLK_SRC_DEFAULT,
+        .resolution_hz = 10 * 1000 * 1000,
+        .mem_block_symbols = 64,
+        .flags = { .with_dma = false },
+    };
+    esp_err_t err = led_strip_new_rmt_device(&strip_config, &rmt_config, &s_strip);
+    if (err != ESP_OK) s_strip = NULL;
+    return err;
+}
+
+static bool led_hw_ready(void) { return s_strip != NULL; }
+
+static esp_err_t led_hw_write(uint8_t red, uint8_t green, uint8_t blue)
+{
+    if (red == 0 && green == 0 && blue == 0) return led_strip_clear(s_strip);
+    esp_err_t err = led_strip_set_pixel(s_strip, 0, red, green, blue);
+    return err == ESP_OK ? led_strip_refresh(s_strip) : err;
+}
+#endif
+
 static void set_rgb(uint8_t red, uint8_t green, uint8_t blue)
 {
-    if (s_strip == NULL) {
+    if (!led_hw_ready()) {
         return;
     }
     /* Avoid repeatedly refreshing an unchanged color (especially steady states). */
@@ -47,17 +123,10 @@ static void set_rgb(uint8_t red, uint8_t green, uint8_t blue)
         return;
     }
     /* Keep brightness deliberately low for a small onboard indicator LED. */
-    if (red == 0 && green == 0 && blue == 0) {
-        if (led_strip_clear(s_strip) == ESP_OK) {
-            s_last_red = red; s_last_green = green; s_last_blue = blue;
-        }
-        return;
-    }
     if (red > VAULT_LED_MAX_BRIGHTNESS) red = VAULT_LED_MAX_BRIGHTNESS;
     if (green > VAULT_LED_MAX_BRIGHTNESS) green = VAULT_LED_MAX_BRIGHTNESS;
     if (blue > VAULT_LED_MAX_BRIGHTNESS) blue = VAULT_LED_MAX_BRIGHTNESS;
-    if (led_strip_set_pixel(s_strip, 0, red, green, blue) == ESP_OK &&
-        led_strip_refresh(s_strip) == ESP_OK) {
+    if (led_hw_write(red, green, blue) == ESP_OK) {
         s_last_red = red; s_last_green = green; s_last_blue = blue;
     }
 }
@@ -181,24 +250,9 @@ esp_err_t vault_status_led_init(void)
         return ESP_OK;
     }
 
-    const led_strip_config_t strip_config = {
-        .strip_gpio_num = VAULT_RGB_GPIO,
-        .max_leds = VAULT_RGB_LED_COUNT,
-        .led_model = LED_MODEL_WS2812,
-        .color_component_format = LED_STRIP_COLOR_COMPONENT_FMT_GRB,
-        .flags = { .invert_out = false },
-    };
-    const led_strip_rmt_config_t rmt_config = {
-        .clk_src = RMT_CLK_SRC_DEFAULT,
-        .resolution_hz = 10 * 1000 * 1000,
-        .mem_block_symbols = 64,
-        .flags = { .with_dma = false },
-    };
-
-    esp_err_t err = led_strip_new_rmt_device(&strip_config, &rmt_config, &s_strip);
+    esp_err_t err = led_hw_init();
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "Could not initialize RGB LED: %s", esp_err_to_name(err));
-        s_strip = NULL;
         return err;
     }
 
@@ -207,7 +261,7 @@ esp_err_t vault_status_led_init(void)
                       NULL, VAULT_LED_TASK_PRIORITY, NULL) == pdPASS ? ESP_OK : ESP_ERR_NO_MEM;
     if (err != ESP_OK) {
         s_initialized = false;
-        (void)led_strip_clear(s_strip);
+        (void)led_hw_write(0, 0, 0);
         ESP_LOGE(TAG, "Could not create status LED task");
         return err;
     }

@@ -1,0 +1,9 @@
+# LILYGO T-Dongle-S3 overlay, applied after sdkconfig.defaults:
+#   idf.py -B build-tdongle-s3 -D SDKCONFIG=build-tdongle-s3/sdkconfig \
+#     -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.defaults.tdongle_s3" build
+# The board has 16 MB Quad-SPI flash and no PSRAM (LILYGO wiki and examples).
+CONFIG_VAULT_BOARD_TDONGLE_S3=y
+# CONFIG_SPIRAM is not set
+# 160x80 screen: a smaller LVGL heap and a smaller font for the detail text.
+CONFIG_LV_MEM_SIZE=32768
+CONFIG_LV_FONT_MONTSERRAT_12=y

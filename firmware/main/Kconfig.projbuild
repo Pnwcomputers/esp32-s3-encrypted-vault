@@ -1,0 +1,27 @@
+menu "ESP32 Vault board"
+
+    choice VAULT_BOARD
+        prompt "Target board"
+        default VAULT_BOARD_WAVESHARE_S3_LCD_147
+        help
+            Pins, display, status LED and memory sizing for one board.
+            sdkconfig.defaults builds the Waveshare board; add
+            sdkconfig.defaults.tdongle_s3 to build the LILYGO T-Dongle-S3.
+
+        config VAULT_BOARD_WAVESHARE_S3_LCD_147
+            bool "Waveshare ESP32-S3-LCD-1.47 (ST7789 172x320, WS2812, 8 MB PSRAM)"
+
+        config VAULT_BOARD_TDONGLE_S3
+            bool "LILYGO T-Dongle-S3 (ST7735 160x80, APA102, no PSRAM)"
+    endchoice
+
+    config VAULT_DRIVE_CACHE_BLOCKS
+        int "USB drive write cache, in 4 KB blocks"
+        range 4 128
+        default 4 if VAULT_BOARD_TDONGLE_S3
+        default 128
+        help
+            Host writes held in RAM before one encrypted commit to the SD
+            card. 128 (512 KB) needs PSRAM; boards without PSRAM use 4.
+
+endmenu

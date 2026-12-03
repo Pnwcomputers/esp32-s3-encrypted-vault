@@ -1,4 +1,5 @@
 #include "vault_config.h"
+#include "vault_board.h"
 #include <string.h>
 #include "esp_log.h"
 #include "nvs.h"
@@ -20,7 +21,7 @@ static void set_defaults(vault_config_t *cfg) {
     cfg->usb_enabled = true;
     cfg->led_mode = VAULT_LED_MODE_NORMAL;
     cfg->lcd_brightness = 100;
-    cfg->lcd_rotation = 180;
+    cfg->lcd_rotation = VAULT_DEFAULT_LCD_ROTATION;
     cfg->usb_read_only = false;
 }
 

@@ -4,7 +4,11 @@
  * compatible in both directions:
  *   old-write:  create a volume, commit data, leave a pending VLTTXN3 journal
  *   new-verify: replay that journal, verify, write more (incl. a new segment)
- *   old-verify: verify everything the current code wrote */
+ *   old-verify: verify everything the current code wrote
+ * Then, current code only, across write-cache sizes (Waveshare vs T-Dongle):
+ *   big-pending:  leave a pending journal bigger than a 4-block cache replays
+ *   small-refuse: a 4-block build refuses it and keeps the journal
+ *   big-replay:   the bigger build still replays it */
 #include <assert.h>
 #include DRIVE_SRC
 static unsigned stop_at;
@@ -39,6 +43,20 @@ int main(int argc,char **argv) {
         char path[160];segment_path(path,sizeof(path),1);struct stat st;
         assert(stat(path,&st)==0 && st.st_size==(off_t)(SEGMENT_BLOCKS+1)*sizeof(record_t));
         check(SEG_BYTES+4096*3,40000,5);check(4096*200,4096*12,6);
+    } else if(!strcmp(argv[1],"big-pending")) {
+        assert(vault_drive_open(key,false)==ESP_OK);
+        put(4096*300,4096*8,7); /* 8 data records + 1 map record */
+        stop_at=1;assert(vault_drive_flush()!=ESP_OK);
+        assert(exists(JOURNAL));
+        return 0;
+    } else if(!strcmp(argv[1],"small-refuse")) {
+        assert(VAULT_DRIVE_CACHE_BLOCKS<=4);
+        assert(vault_drive_open(key,false)==ESP_FAIL && exists(JOURNAL));
+        assert(!strcmp(vault_drive_last_error(),"journal_too_large"));
+        return 0;
+    } else if(!strcmp(argv[1],"big-replay")) {
+        assert(vault_drive_open(key,false)==ESP_OK && !exists(JOURNAL));
+        check(4096*300,4096*8,7);
     } else if(!strcmp(argv[1],"old-verify")) {
         assert(vault_drive_open(key,false)==ESP_OK);
         check(SEG_BYTES+4096*3,40000,5);check(4096*200,4096*12,6);

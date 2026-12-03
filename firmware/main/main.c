@@ -24,6 +24,10 @@
 #include "esp_lvgl_port.h"
 #include "lvgl.h"
 #include "status_led.h"
+#include "vault_board.h"
+#if VAULT_LCD_ST7735
+#include "vault_st7735.h"
+#endif
 #include "vault_config.h"
 #include "vault_storage.h"
 #include "vault_web.h"
@@ -34,20 +38,20 @@
 
 static const char *TAG = "vault_main";
 
-// --- WAVESHARE 1.47" HARDWARE PINS ---
-#define LCD_MOSI  45
-#define LCD_SCLK  40
-#define LCD_CS    42
-#define LCD_DC    41
-#define LCD_RST   39
-#define LCD_BL    48
+/* Pins for the board chosen in Kconfig: see vault_board.h. */
+#define LCD_MOSI  VAULT_LCD_MOSI
+#define LCD_SCLK  VAULT_LCD_SCLK
+#define LCD_CS    VAULT_LCD_CS
+#define LCD_DC    VAULT_LCD_DC
+#define LCD_RST   VAULT_LCD_RST
+#define LCD_BL    VAULT_LCD_BL
 
-#define SD_CLK    14
-#define SD_CMD    15
-#define SD_D0     16
-#define SD_D1     18
-#define SD_D2     17
-#define SD_D3     21
+#define SD_CLK    VAULT_SD_CLK
+#define SD_CMD    VAULT_SD_CMD
+#define SD_D0     VAULT_SD_D0
+#define SD_D1     VAULT_SD_D1
+#define SD_D2     VAULT_SD_D2
+#define SD_D3     VAULT_SD_D3
 
 static esp_lcd_panel_io_handle_t io_handle = NULL;
 static esp_lcd_panel_handle_t panel_handle = NULL;
@@ -106,14 +110,14 @@ void init_lcd(void) {
         .miso_io_num = -1,
         .quadwp_io_num = -1,
         .quadhd_io_num = -1,
-        .max_transfer_sz = 172 * 320 * 2 + 8
+        .max_transfer_sz = VAULT_LCD_HRES * VAULT_LCD_VRES * 2 + 8
     };
     ESP_ERROR_CHECK(spi_bus_initialize(SPI2_HOST, &buscfg, SPI_DMA_CH_AUTO));
 
     esp_lcd_panel_io_spi_config_t io_config = {
         .dc_gpio_num = LCD_DC,
         .cs_gpio_num = LCD_CS,
-        .pclk_hz = 20 * 1000 * 1000,
+        .pclk_hz = VAULT_LCD_PCLK_HZ,
         .lcd_cmd_bits = 8,
         .lcd_param_bits = 8,
         .spi_mode = 0,
@@ -121,6 +125,20 @@ void init_lcd(void) {
     };
     ESP_ERROR_CHECK(esp_lcd_new_panel_io_spi((esp_lcd_spi_bus_handle_t)SPI2_HOST, &io_config, &io_handle));
 
+#if VAULT_LCD_ST7735
+    /* T-Dongle-S3 panel: BGR, 80x160 at column 26, row 1 of the ST7735 RAM. */
+    esp_lcd_panel_dev_config_t panel_config = {
+        .reset_gpio_num = LCD_RST,
+        .rgb_ele_order = LCD_RGB_ELEMENT_ORDER_BGR,
+        .bits_per_pixel = 16,
+    };
+    ESP_ERROR_CHECK(vault_lcd_new_panel_st7735(io_handle, &panel_config, &panel_handle));
+
+    ESP_ERROR_CHECK(esp_lcd_panel_reset(panel_handle));
+    ESP_ERROR_CHECK(esp_lcd_panel_init(panel_handle));
+
+    ESP_ERROR_CHECK(esp_lcd_panel_set_gap(panel_handle, 26, 1));
+#else
     esp_lcd_panel_dev_config_t panel_config = {
         .reset_gpio_num = LCD_RST,
         .rgb_ele_order = LCD_RGB_ELEMENT_ORDER_RGB,
@@ -132,6 +150,7 @@ void init_lcd(void) {
     ESP_ERROR_CHECK(esp_lcd_panel_init(panel_handle));
 
     ESP_ERROR_CHECK(esp_lcd_panel_set_gap(panel_handle, 34, 0));
+#endif
     ESP_ERROR_CHECK(esp_lcd_panel_invert_color(panel_handle, true));
     ESP_ERROR_CHECK(esp_lcd_panel_disp_on_off(panel_handle, true));
 
@@ -142,7 +161,9 @@ void init_lcd(void) {
     const ledc_channel_config_t channel = {
         .gpio_num = LCD_BL, .speed_mode = LEDC_LOW_SPEED_MODE,
         .channel = LEDC_CHANNEL_0, .timer_sel = LEDC_TIMER_0,
-        .duty = (1023U * s_boot_cfg.lcd_brightness) / 100U
+        .duty = (1023U * s_boot_cfg.lcd_brightness) / 100U,
+        /* T-Dongle-S3 backlight is on when its pin is low. */
+        .flags = { .output_invert = VAULT_LCD_BL_ACTIVE_LOW }
     };
     ESP_ERROR_CHECK(ledc_timer_config(&timer));
     ESP_ERROR_CHECK(ledc_channel_config(&channel));
@@ -221,14 +242,22 @@ void init_ui(void) {
     const lvgl_port_display_cfg_t disp_cfg = {
         .io_handle = io_handle,
         .panel_handle = panel_handle,
-        .buffer_size = 172 * 40,
+        .buffer_size = VAULT_LCD_HRES * VAULT_LCD_DRAW_LINES,
         .double_buffer = false,
-        .hres = 172,
-        .vres = 320,
+        .hres = VAULT_LCD_HRES,
+        .vres = VAULT_LCD_VRES,
         .monochrome = false,
         .color_format = LV_COLOR_FORMAT_RGB565,
+#if VAULT_LCD_ST7735
+        /* The ST7735 is portrait in RAM; LILYGO's landscape orientation. */
+        .rotation = { .swap_xy = true, .mirror_x = false, .mirror_y = true },
+#endif
         .flags = { 
             .buff_dma = true,
+#if VAULT_LCD_ST7735
+            /* The ST7735 takes RGB565 high byte first. */
+            .swap_bytes = true,
+#endif
             .full_refresh = false
         }
     };
@@ -247,20 +276,34 @@ void init_ui(void) {
     ui_status_label = lv_label_create(scr);
     lv_label_set_text(ui_status_label, "PAIRING MODE");
     lv_obj_set_style_text_color(ui_status_label, lv_color_hex(0xFF8800), LV_PART_MAIN);
+#if VAULT_LCD_ST7735
+    /* 160x80: status line at the top, up to four small lines under it. */
+    lv_obj_align(ui_status_label, LV_ALIGN_TOP_MID, 0, 1);
+#else
     lv_obj_align(ui_status_label, LV_ALIGN_TOP_MID, 0, 20);
+#endif
 
     ui_prompt_label = lv_label_create(scr);
     lv_label_set_text(ui_prompt_label, "Wi-Fi AP Active:\nMyEarPods\n\nIP Address:\n192.168.4.1");
+#if VAULT_LCD_ST7735
+    lv_obj_set_width(ui_prompt_label, lv_display_get_horizontal_resolution(disp) - 4);
+    lv_obj_set_style_text_font(ui_prompt_label, &lv_font_montserrat_12, LV_PART_MAIN);
+#else
     lv_obj_set_width(ui_prompt_label, 156);
+#endif
     lv_obj_set_style_text_align(ui_prompt_label, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
     lv_obj_set_style_text_color(ui_prompt_label, lv_color_hex(0xFFFFFF), LV_PART_MAIN);
+#if VAULT_LCD_ST7735
+    lv_obj_align(ui_prompt_label, LV_ALIGN_TOP_MID, 0, 18);
+#else
     lv_obj_align(ui_prompt_label, LV_ALIGN_CENTER, 0, 10);
+#endif
     
     lvgl_port_unlock();
 }
 
 void app_main(void) {
-    ESP_LOGI(TAG, "Booting ESP32 Vault...");
+    ESP_LOGI(TAG, "Booting ESP32 Vault on %s...", VAULT_BOARD_NAME);
     esp_err_t ret = nvs_flash_init();
     if (ret == ESP_ERR_NVS_NO_FREE_PAGES || ret == ESP_ERR_NVS_NEW_VERSION_FOUND) {
         /* Fresh/unformatted or version-changed NVS: reformat once and retry so a
@@ -302,13 +345,25 @@ void app_main(void) {
         /* Rendering can wait for LVGL/LCD work. USB must not wait for the
          * display while enumerating or serving filesystem requests. */
         char detail[256];
+#if VAULT_LCD_ST7735
+        /* Four short lines fit under the status line on the 160x80 screen. */
+        if (sd_ok) snprintf(detail, sizeof(detail), "%s\n192.168.4.1\n%lu / %lu MB free\n%lu files",
+                            s_boot_cfg.wifi_ssid, (unsigned long)free_mb,
+                            (unsigned long)total, (unsigned long)count);
+        else snprintf(detail, sizeof(detail), "%s", vault_storage_unavailable_reason());
+#else
         snprintf(detail, sizeof(detail), "%s\nhttp://192.168.4.1\n\n%lu / %lu MB free\n%lu files%s%s",
                  s_boot_cfg.wifi_ssid, (unsigned long)free_mb,
                  (unsigned long)total, (unsigned long)count,
                  sd_ok ? "" : "\n", sd_ok ? "" : vault_storage_unavailable_reason());
+#endif
         int32_t passkey = vault_ble_passkey();
         if (passkey >= 0) {
+#if VAULT_LCD_ST7735
+            snprintf(detail, sizeof(detail), "Enter on Android\n%06ld", (long)passkey);
+#else
             snprintf(detail, sizeof(detail), "Enter on Android\n\n%06ld", (long)passkey);
+#endif
             display_status("BLUETOOTH PAIRING", detail);
         } else display_status(unlocked ? "VAULT UNLOCKED" : "VAULT LOCKED", detail);
         vTaskDelay(pdMS_TO_TICKS(1000));

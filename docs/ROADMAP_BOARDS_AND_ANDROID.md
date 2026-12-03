@@ -1,7 +1,8 @@
 # Roadmap: T-Dongle-S3 support and the Android manager app
 
-Planned work, not yet started. Nothing here changes the current firmware or
-the current `android/` unlock app.
+Section 1 is in progress: the T-Dongle-S3 build exists (see
+[`T_DONGLE_S3.md`](T_DONGLE_S3.md)) and waits for hardware validation.
+Section 2 is planned and not started.
 
 ## 1. LILYGO T-Dongle-S3 as a second board
 
@@ -39,6 +40,12 @@ Display pins come from LILYGO's examples and the
 the LILYGO wiki's pin table lists only the LED, SD card, button and QWIIC pins.
 
 ### What porting would take
+
+Done in the first port: steps 1, 3, 4 and 6 (as `vault_board.h`, a Kconfig
+choice and `sdkconfig.defaults.tdongle_s3`), step 2's smaller write cache
+(4 blocks, 16 KB, in internal RAM) and smaller LVGL buffers, and step 7's CI
+builds. Still open: the measured heap budget, hardware validation, release
+packages per board, and the optional button.
 
 1. **Board abstraction.** Move the pins, display driver and resolution, LED
    type and PSRAM expectations out of `main.c` and `status_led.c` into one
