@@ -91,6 +91,8 @@ A full multi-dimension code + security review is in [`docs/CODE_REVIEW.md`](docs
 - **🧱 Journaled writes**; Host writes are cached in RAM (up to 512 KB / ~1 s) and committed in batches through an authenticated redo journal (then segments, maps and root) with `fsync`, plus `.tmp`/`.bak` atomic replacement. **Eject before unplugging**, or the last cached writes can be lost.
 - **🧪 Verifiable**; Host regression suite under AddressSanitizer/UBSan and a reproducible, isolated WSL target build.
 - **⚛️ Post-quantum Bluetooth unlock**; The Android app seals the PIN with a fresh ML-KEM-768 (NIST FIPS 203) key pair per unlock and AES-256-GCM, inside the paired Bluetooth link. A recorded unlock stays safe unless both ML-KEM and P-256 fall. Data at rest is AES-256, which is already quantum-resistant. See [`docs/POST_QUANTUM.md`](docs/POST_QUANTUM.md).
+- **🔑 Per-device Wi-Fi password**; Random on first boot (no shared factory password), shown with a scan-to-join QR code while locked.
+- **🚦 Persistent retry limit**; Failed PIN attempts survive power cycles and the wait grows up to 15 minutes, so unplugging doesn't reset guessing.
 - **🚫 No buttons or touch**; Everything is driven over Wi-Fi, Bluetooth and USB.
 
 ## 🧩 How It Works
@@ -125,10 +127,10 @@ Target: **Waveshare ESP32-S3-LCD-1.47** (no touch), 16 MB flash, 8 MB embedded o
 ### Use the Device
 
 1. **💾 Insert a FAT32 microSD and power the device over USB.** Failed SD mounts never auto-format the card.
-2. **📶 Connect to `MyEarPods`**, password `53cur3ty` *(factory defaults; **change these in Device settings before trusting the device**; the default password is compiled into the firmware and identical on every un-reconfigured unit)*.
+2. **📶 Connect to `MyEarPods`.** Each vault makes its own random Wi-Fi password on first boot and shows it on the screen while locked. On the Waveshare board, scan the QR code to join. You can hide it from the screen in Device settings once you have saved it.
 3. **🔓 Open `http://192.168.4.1`.** On first use, create and confirm a PIN or passphrase (6–63 UTF-8 bytes). On later boots, enter the existing credential.
 4. **🟢 Press "Enable SD card drive"** once, then use **ESP32 VAULT** in File Explorer. Tick **Read-only (write block)** first if the computer should only read it. It uses nearly all currently free microSD capacity; user files are never stored in ESP32 flash. **Safely eject in Windows before locking**; automatic locking waits while the drive is connected. See [USB drive behavior & limits](docs/USB_DRIVE.md).
-5. **⚙️ Open Device settings** to change Wi-Fi name/password/channel, hidden SSID, idle lock, USB access, LED mode, screen brightness and rotation. Enter the current credential to save, then **Restart** from the page to apply network/USB/display changes.
+5. **⚙️ Open Device settings** to change Wi-Fi name/password/channel, hidden SSID, idle lock, USB access, Bluetooth unlock (off by default), showing the Wi-Fi password on screen, LED mode, screen brightness and rotation. Enter the current credential to save, then **Restart** from the page to apply network/USB/display changes.
 6. **🔑 Change the PIN/passphrase** separately using the old credential plus confirmation. This rewraps the data key without rewriting file contents.
 7. **🗝️ Create a recovery key** under **Recovery key** on the same page and keep it away from the device. If the PIN is forgotten, **Forgot your PIN?** on the lock screen unlocks with it and sets a new PIN. Details in [`docs/RECOVERY_KEY.md`](docs/RECOVERY_KEY.md).
 
@@ -142,7 +144,7 @@ esptool --chip esp32s3 --port YOUR_PORT write-flash \
   0x0 bootloader.bin 0x8000 partition-table.bin 0x10000 esp32_vault.bin
 ```
 
-Unplug and replug to boot. Release images contain no settings, so the device starts with the factory Wi-Fi defaults; **change them right away**. Flashing doesn't touch the microSD card.
+Unplug and replug to boot. Release images contain no settings, so the device makes a new random Wi-Fi password and shows it on the screen. Flashing doesn't touch the microSD card.
 
 ### Build & Flash
 
@@ -269,10 +271,10 @@ esp32-s3-encrypted-drive/
 **What it protects:** data at rest on a removed/copied card, and host access gated behind web unlock. **What it does not (yet):**
 
 - 🔑 A short numeric PIN is vulnerable to **offline guessing from a copied card**; PBKDF2 is 10,000 rounds and there is **no device-bound eFuse secret**. Anyone holding the optional recovery key and the card can read the vault.
-- 🌐 The controller uses **HTTP over WPA2, not HTTPS**. The factory Wi-Fi password (`53cur3ty`) is compiled into the firmware and identical across un-reconfigured devices; **change it before trusting the device.** Anyone with USB access can operate the vault while it is globally unlocked.
+- 🌐 The controller uses **HTTP over WPA2, not HTTPS**. Each device has its own random Wi-Fi password, shown on its screen while locked, so anyone who can see the screen can join the network (they still need the PIN). Hide it in settings if that matters. Anyone with USB access can operate the vault while it is globally unlocked.
 - 🕵️ Names and timestamps are encrypted in the catalog, but raw container headers, file counts, lengths, allocation and access patterns remain observable. Nonces are random 96-bit values, not a counter with a uniqueness guarantee.
-- ⚛️ Bluetooth unlock is post-quantum sealed, but the **web unlock** relies on WPA2-PSK alone (no public-key step to break, but the shared factory PSK applies), and firmware integrity has no Secure Boot. See [`docs/POST_QUANTUM.md`](docs/POST_QUANTUM.md).
-- 🚦 Retry delays are RAM-only and reset on power cycle. Settings live in NVS **without flash encryption**. Secure Boot, flash encryption, signed updates, FIDO keys and credential recovery are **not** implemented.
+- ⚛️ Bluetooth unlock (off by default) is post-quantum sealed. The **web unlock** relies on WPA2-PSK alone (no public-key step to break), and firmware integrity has no Secure Boot. See [`docs/POST_QUANTUM.md`](docs/POST_QUANTUM.md).
+- 🚦 Failed attempts are counted across restarts; the delay grows from 2 s to at most 15 minutes per attempt. Settings live in NVS **without flash encryption**. Secure Boot, flash encryption, signed updates, FIDO keys and credential recovery are **not** implemented.
 - 🧱 File replacement uses checked writes, flush/sync and a recoverable backup-rename sequence; not a full filesystem journal or a guarantee against arbitrary SD corruption/power loss. There is **no anti-rollback** protection.
 
 **No eFuses are programmed by this project.** Full details in [`docs/THREAT_MODEL.md`](docs/THREAT_MODEL.md).
@@ -290,11 +292,9 @@ esp32-s3-encrypted-drive/
 
 ### 🔒 Security
 
-- **🔑 Per-device Wi-Fi credentials**; Replace the shared factory PSK with a random per-device password shown on the LCD (or force a change during provisioning before the portal accepts unlock).
 - **🧬 Device-bound key derivation**; Mix an eFuse-held device secret into the KDF so a copied card is not offline-guessable, and gate reads to the physical device.
 - **🧮 Stronger / upgradable KDF**; Higher PBKDF2 cost or a memory-hard function (e.g. Argon2), with versioned on-card format migration.
 - **🌐 Authenticated transport**; HTTPS/TLS (or an equivalent authenticated channel) for the portal instead of HTTP-over-WPA2, plus hardened session-token handling.
-- **🚦 Persistent anti-brute-force**; Attempt counters and lockout that survive power cycles, not RAM-only backoff.
 - **🧊 Platform hardening**; Secure Boot, flash encryption for NVS/settings, and signed OTA updates; enabled only after review and with documented recovery.
 - **🔙 Anti-rollback**; Monotonic version/nonce counters to resist restoring an older valid card image, and a defined nonce-allocation policy.
 - **🗝️ 2FA**; Optional FIDO/WebAuthn security-key enrollment. (The recovery key is done: [`docs/RECOVERY_KEY.md`](docs/RECOVERY_KEY.md).)

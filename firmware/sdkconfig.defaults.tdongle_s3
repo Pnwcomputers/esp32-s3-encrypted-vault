@@ -7,3 +7,5 @@ CONFIG_VAULT_BOARD_TDONGLE_S3=y
 # 160x80 screen: a smaller LVGL heap and a smaller font for the detail text.
 CONFIG_LV_MEM_SIZE=32768
 CONFIG_LV_FONT_MONTSERRAT_12=y
+# No room for the Wi-Fi QR code on the 160x80 screen; the password is shown as text.
+# CONFIG_LV_USE_QRCODE is not set

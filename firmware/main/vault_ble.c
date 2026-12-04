@@ -47,6 +47,9 @@ enum result {
 };
 static atomic_int s_result = IDLE;
 static atomic_int s_passkey = -1;
+static atomic_bool s_discoverable = true; /* Advertise while the vault is locked. */
+static atomic_bool s_synced;              /* NimBLE host ready. */
+static atomic_bool s_connected;
 static bool s_submitted; /* Owned by the NimBLE host. */
 static uint8_t s_addr_type;
 static TaskHandle_t s_worker;
@@ -369,6 +372,7 @@ static const struct ble_gatt_svc_def services[] = {
 
 static int gap_event(struct ble_gap_event *event, void *arg);
 static void advertise(void) {
+    if (!atomic_load(&s_discoverable) || atomic_load(&s_connected) || ble_gap_adv_active()) return;
     struct ble_hs_adv_fields fields = {
         .flags = BLE_HS_ADV_F_DISC_GEN | BLE_HS_ADV_F_BREDR_UNSUP,
         .uuids128 = &service_uuid, .num_uuids128 = 1, .uuids128_is_complete = 1,
@@ -378,7 +382,7 @@ static void advertise(void) {
     };
     int rc = ble_gap_adv_set_fields(&fields);
     if (!rc) rc = ble_gap_adv_start(s_addr_type, NULL, BLE_HS_FOREVER, &params, gap_event, NULL);
-    if (rc) ESP_LOGW(TAG, "BLE advertising failed (%d)", rc);
+    if (rc && rc != BLE_HS_EALREADY) ESP_LOGW(TAG, "BLE advertising failed (%d)", rc);
 }
 
 static int gap_event(struct ble_gap_event *event, void *arg) {
@@ -386,6 +390,7 @@ static int gap_event(struct ble_gap_event *event, void *arg) {
     switch (event->type) {
     case BLE_GAP_EVENT_CONNECT:
         s_submitted = false;
+        atomic_store(&s_connected, event->connect.status == 0);
         xSemaphoreTake(s_pq_lock, portMAX_DELAY);
         pq_reset_locked(PQ_NONE);
         xSemaphoreGive(s_pq_lock);
@@ -414,6 +419,7 @@ static int gap_event(struct ble_gap_event *event, void *arg) {
         return BLE_GAP_REPEAT_PAIRING_IGNORE;
     case BLE_GAP_EVENT_DISCONNECT:
         atomic_store(&s_passkey, -1);
+        atomic_store(&s_connected, false);
         /* An unused key pair or partial request never outlives its link. */
         xSemaphoreTake(s_pq_lock, portMAX_DELAY);
         pq_reset_locked(PQ_NONE);
@@ -430,8 +436,16 @@ static int gap_event(struct ble_gap_event *event, void *arg) {
 }
 
 static void on_sync(void) {
-    if (ble_hs_util_ensure_addr(0) == 0 && ble_hs_id_infer_auto(0, &s_addr_type) == 0)
+    if (ble_hs_util_ensure_addr(0) == 0 && ble_hs_id_infer_auto(0, &s_addr_type) == 0) {
+        atomic_store(&s_synced, true);
         advertise();
+    }
+}
+
+void vault_ble_set_discoverable(bool discoverable) {
+    if (atomic_exchange(&s_discoverable, discoverable) == discoverable || !atomic_load(&s_synced)) return;
+    if (discoverable) advertise();
+    else if (ble_gap_adv_active()) ble_gap_adv_stop();
 }
 
 static void host_task(void *arg) {

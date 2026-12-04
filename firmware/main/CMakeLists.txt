@@ -6,7 +6,8 @@ idf_component_register(
     EMBED_TXTFILES "vault_index.html"
     PRIV_REQUIRES driver led_strip esp_lcd sdmmc fatfs vfs esp_tinyusb
                   esp_lvgl_port nvs_flash esp_wifi esp_netif esp_event
-                  esp_http_server esp_timer mbedtls json bt mlkem_native heap)
+                  esp_http_server esp_timer mbedtls json bt mlkem_native heap
+                  bootloader_support)
 
 # esp_tinyusb 2.4.0's built-in MSC adapter exposes physical SD/flash media.
 # Keep its descriptors/stack, but supply the encrypted-image adapter instead.

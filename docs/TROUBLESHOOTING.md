@@ -10,7 +10,9 @@ Before experimenting, keep a copy of the microSD card. **Never accept a Windows
 - If you enabled **Hidden network**, join it manually by name.
 - If you changed the network name/password, the new settings apply only after
   **Restart** or a power cycle.
-- Lost the Wi-Fi credentials? There is no physical reset. Resetting NVS needs ESP-IDF
+- The Wi-Fi password is shown on the screen while the vault is locked, unless
+  **Hide the Wi-Fi password on screen** is on.
+- Lost the Wi-Fi credentials with the password hidden? There is no physical reset. Resetting NVS needs ESP-IDF
   access (`idf.py erase-flash` and reflash, or erase the NVS partition). This resets
   settings only; it does **not** erase or recover the vault on the card.
 

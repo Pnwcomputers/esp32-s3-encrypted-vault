@@ -59,7 +59,9 @@ esp_err_t nvs_open(const char *n,int mode,nvs_handle_t *h) {*h=1;return ESP_OK;}
 void nvs_close(nvs_handle_t h) {}
 esp_err_t nvs_get_str(nvs_handle_t h,const char *k,char *v,size_t *n) {return ESP_ERR_NOT_FOUND;}
 esp_err_t nvs_get_u8(nvs_handle_t h,const char *k,uint8_t *v) {return ESP_ERR_NOT_FOUND;}
-esp_err_t nvs_get_u16(nvs_handle_t h,const char *k,uint16_t *v) {return ESP_ERR_NOT_FOUND;}
+uint16_t host_u16; int host_u16_set; /* One u16 key: the retry counter. */
+esp_err_t nvs_get_u16(nvs_handle_t h,const char *k,uint16_t *v) {if(strcmp(k,"auth_fail")||!host_u16_set)return ESP_ERR_NOT_FOUND;*v=host_u16;return ESP_OK;}
+esp_err_t nvs_set_u16(nvs_handle_t h,const char *k,uint16_t v) {if(host_commit_fail)return ESP_FAIL;assert(!strcmp(k,"auth_fail"));host_u16=v;host_u16_set=1;return ESP_OK;}
 esp_err_t nvs_get_u32(nvs_handle_t h,const char *k,uint32_t *v) {return ESP_ERR_NOT_FOUND;}
 esp_err_t nvs_get_blob(nvs_handle_t h,const char *k,void *v,size_t *n) {if(!blob_len)return ESP_ERR_NOT_FOUND;assert(*n>=blob_len);memcpy(v,blob,blob_len);*n=blob_len;return ESP_OK;}
 esp_err_t nvs_set_blob(nvs_handle_t h,const char *k,const void *v,size_t n) {if(host_commit_fail)return ESP_FAIL;assert(n<=sizeof(blob));memcpy(blob,v,n);blob_len=n;return ESP_OK;}

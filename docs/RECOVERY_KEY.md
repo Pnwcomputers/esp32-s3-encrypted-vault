@@ -68,7 +68,7 @@ Decrypting the drive and file containers with that key on a computer is not impl
 
 ## Limits
 
-- The key is shown over the device's local HTTP page, with the same WPA2-only protection as the PIN. Change the factory Wi-Fi password first (see THREAT_MODEL.md).
+- The key is shown over the device's local HTTP page, with the same WPA2-only protection as the PIN (see THREAT_MODEL.md).
 - Copy uses the browser clipboard; some browsers block it on a plain-HTTP page, in which case select the key or use Download.
 - If the page is closed or the vault auto-locks before the key is saved, replace it to get a new one; the device keeps no readable copy.
 - No QR code is generated, because the page works offline and would need a QR library built into the firmware.

@@ -21,11 +21,14 @@ later").
 | Files, catalog and USB drive on the SD card | AES-256-GCM, random 256-bit data key | None in practice (symmetric) |
 | PIN → wrapping key | PBKDF2-HMAC-SHA256 | None from quantum. The real limit is a short PIN against offline guessing ([THREAT_MODEL.md](THREAT_MODEL.md)) |
 | Recovery key | Random 128-bit secret, AES-256-GCM wrap | Grover brings it to ~64-bit *quantum* work, run serially. NIST does not consider 128-bit symmetric keys quantum-vulnerable |
-| Web unlock | HTTP inside WPA2-PSK | No public-key step, so no quantum-specific gap. The shared factory PSK is the problem |
+| Web unlock | HTTP inside WPA2-PSK (random per-device password) | No public-key step, so no quantum-specific gap |
 | **Bluetooth unlock** | LE Secure Connections pairing = **P-256 ECDH** | **Was exposed:** a recording of an unlock could reveal the PIN once P-256 falls. **Now sealed with ML-KEM-768** (below) |
 | Firmware integrity | Secure Boot not enabled | Out of scope here. ESP32-S3 Secure Boot V2 uses classical RSA-3072 signatures, and Espressif's post-quantum bootloader verification does not cover the S3 |
 
 ## Post-quantum Bluetooth unlock (VPQ1)
+
+Bluetooth unlock is **off by default** (Device settings → *Bluetooth unlock*).
+When on, the vault advertises only while it is locked.
 
 The phone never sends the PIN as plain characteristic data. For each unlock:
 

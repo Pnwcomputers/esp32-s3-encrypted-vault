@@ -22,7 +22,7 @@ Not yet. The credential is a PIN or passphrase (6–63 UTF-8 bytes). FIDO/WebAut
 There is **no recovery wrapper** — the data key is unrecoverable without the PIN/passphrase. Resetting Wi-Fi settings does not recover encrypted files. Keep backups and preserve the original card before experimenting.
 
 ### 🕵️ If someone steals the card, can they read my files?
-A removed card holds only AES-256-GCM ciphertext, so files are not directly readable. **But** a short numeric PIN is vulnerable to **offline guessing from a copied card** (there is no device-bound hardware secret yet), and the factory Wi-Fi password is public until you change it. Use a long passphrase and change the Wi-Fi password. See [`docs/THREAT_MODEL.md`](docs/THREAT_MODEL.md).
+A removed card holds only AES-256-GCM ciphertext, so files are not directly readable. **But** a short numeric PIN is vulnerable to **offline guessing from a copied card** (there is no device-bound hardware secret yet), Use a long passphrase. See [`docs/THREAT_MODEL.md`](docs/THREAT_MODEL.md).
 
 ### 🛡️ Is the firmware ready for sensitive data?
 **No.** This is a development build. No production security hardening (device-bound keys, HTTPS, Secure Boot/flash encryption, signed updates) or independent security review is done, and on-device durability testing is ongoing. Use disposable test data. See [`README.md`](README.md) and [`docs/THREAT_MODEL.md`](docs/THREAT_MODEL.md).

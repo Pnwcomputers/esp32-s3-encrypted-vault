@@ -48,3 +48,5 @@ CONFIG_BT_NIMBLE_SM_LVL=3
 CONFIG_BT_NIMBLE_NVS_PERSIST=y
 # 247 lets each post-quantum unlock fragment (200 bytes) travel in one ATT PDU.
 CONFIG_BT_NIMBLE_ATT_PREFERRED_MTU=247
+# Join-Wi-Fi QR code on the lock screen (portrait Waveshare layout).
+CONFIG_LV_USE_QRCODE=y

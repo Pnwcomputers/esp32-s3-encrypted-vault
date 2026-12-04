@@ -12,5 +12,6 @@ esp_err_t nvs_get_u8(nvs_handle_t, const char *, uint8_t *);
 esp_err_t nvs_get_u16(nvs_handle_t, const char *, uint16_t *);
 esp_err_t nvs_get_u32(nvs_handle_t, const char *, uint32_t *);
 esp_err_t nvs_get_blob(nvs_handle_t, const char *, void *, size_t *);
+esp_err_t nvs_set_u16(nvs_handle_t, const char *, uint16_t);
 esp_err_t nvs_set_blob(nvs_handle_t, const char *, const void *, size_t);
 esp_err_t nvs_commit(nvs_handle_t);

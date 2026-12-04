@@ -53,7 +53,11 @@ online `/api/unlock` attempts are exponentially throttled (2 s → 4 s → … �
 HTTP 429 inside the window). It is distinct from the accepted "HTTP over WPA2"
 limitation, which presumes a *user-chosen secret* PSK.
 
-**Resolution (owner decision):** documentation only — strengthen the warning rather
+**Update (after 1.1.0, unreleased):** fixed. Each device now makes a random Wi-Fi password on first
+boot (replacing the factory one on upgrade) and shows it on the screen, and the
+factory password can no longer be saved. See CONFIGURATION.md.
+
+**Earlier resolution (owner decision):** documentation only — strengthen the warning rather
 than change onboarding. Proportionate for a disposable-dev-data build. See
 `docs/THREAT_MODEL.md` and the README security notes. A per-device random PSK (shown
 on the LCD) or a forced password change at provisioning remains the robust option if

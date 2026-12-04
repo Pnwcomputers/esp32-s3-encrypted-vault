@@ -11,6 +11,11 @@ phone uses Bluetooth for unlock and export control. File transfers use USB
 Mass Storage on the computer. The web interface remains available for setup
 and management.
 
+Bluetooth unlock is **off by default** on the vault. Turn on **Bluetooth
+unlock** in the vault's web Device settings and restart it. The vault
+advertises only while it is locked. After the first pairing, the app opens
+straight to the PIN for the last vault it paired with.
+
 ## Build
 
 Open this `android` directory in Android Studio with JDK 17, Gradle 8.13 and

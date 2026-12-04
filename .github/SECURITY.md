@@ -47,6 +47,6 @@ disclosure.
 ## Out of scope
 
 - The limitations already documented in `docs/THREAT_MODEL.md` (for example offline
-  guessing of a short PIN from a copied card, or the shared factory Wi-Fi password)
+  guessing of a short PIN from a copied card)
 - Physical attacks such as probing, fault injection and side channels
 - Attacks that need malicious firmware already flashed on the device

@@ -8,6 +8,31 @@ Dated sections before 1.0.0 record development history before the first release.
 
 ## [Unreleased]
 
+### Firmware: safer defaults and easier joining
+- **No more shared Wi-Fi password.** Each vault makes its own random WPA2
+  password on first boot: 16 characters such as `k7mq-x9rd-…`, about 79 bits,
+  drawn while the RNG's internal entropy source is on. Devices upgraded from
+  firmware that still had `53cur3ty` get a new one at the first boot. Every
+  other setting is kept. The factory password can't be saved again.
+- **Join from the screen.** While locked, the screen shows the network,
+  password and address. The Waveshare board in portrait also shows a
+  scan-to-join QR code (LVGL `LV_USE_QRCODE`). *Hide the Wi-Fi password on
+  screen* in Device settings turns this off.
+- **Retry limit survives power cycles.** The failure count is kept in NVS.
+  The delay is 2, 4, 8, 16, 32 s, then 1, 2, 4, 8 and at most 15 minutes per
+  attempt. A restart starts the current delay again. The web page now says
+  how long to wait.
+- **Bluetooth off by default.** A new *Bluetooth unlock* setting (off by
+  default, and off after upgrading) starts the BLE service. When on, the
+  vault advertises only while locked.
+- Settings blob: two fields appended (`ble_enabled`, `lcd_hide_wifi`). Blobs
+  from 1.1.x and from builds since then still load.
+- Android: opens straight to the PIN for the last paired vault, and explains
+  that Bluetooth unlock must be turned on in the web settings.
+- Host tests: random-password format and uniform symbol use, factory-password
+  replacement and refusal, settings migration of three blob layouts, the
+  retry counter across a simulated restart, and the wait message.
+
 ### Firmware + Android: post-quantum Bluetooth unlock
 - The Android unlock no longer sends the PIN as plain characteristic data,
   protected only by the Bluetooth link's P-256 key exchange. For each unlock

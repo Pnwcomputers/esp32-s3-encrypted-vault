@@ -36,6 +36,7 @@ import org.bouncycastle.crypto.params.MLKEMPublicKeyParameters;
 public final class MainActivity extends Activity {
     private static final UUID SERVICE = uuid("0");
     private static final UUID STATUS = uuid("2");
+    private static final String LAST_VAULT = "last_vault";
     /** Post-quantum sealed unlock (docs/POST_QUANTUM.md). */
     private static final UUID PQ = uuid("3");
     private static final String[] PERMISSIONS = {
@@ -136,6 +137,22 @@ public final class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT_FULL < Build.VERSION_CODES_FULL.BAKLAVA_1) {
             status.setText("Bluetooth unlock requires Android 16 QPR2 or later.");
             scanButton.setEnabled(false);
+        } else if (hasPermissions()) {
+            reconnectLastVault();
+        }
+    }
+
+    /* Opens straight to the PIN for the vault last paired and verified here,
+     * without a scan. The vault must be locked: it advertises only then. */
+    private void reconnectLastVault() {
+        String last = getPreferences(MODE_PRIVATE).getString(LAST_VAULT, null);
+        BluetoothAdapter adapter = getSystemService(BluetoothManager.class).getAdapter();
+        if (last == null || adapter == null || !adapter.isEnabled()) return;
+        for (BluetoothDevice device : adapter.getBondedDevices()) {
+            if (device.getAddress().equals(last) && getPreferences(MODE_PRIVATE).getBoolean(last, false)) {
+                connect(device);
+                return;
+            }
         }
     }
 
@@ -184,7 +201,8 @@ public final class MainActivity extends Activity {
             stopScan();
             scanButton.setEnabled(true);
             if (found.isEmpty()) {
-                status.setText("No vault found. Check that it is powered and try again.");
+                status.setText("No vault found. Check that it is powered and locked, and that "
+                        + "Bluetooth unlock is on in the vault's web settings.");
                 return;
             }
             BluetoothDevice[] devices = found.values().toArray(new BluetoothDevice[0]);
@@ -339,6 +357,9 @@ public final class MainActivity extends Activity {
     }
 
     private void showPinEntry() {
+        BluetoothGatt link = gatt;
+        if (link != null)
+            getPreferences(MODE_PRIVATE).edit().putString(LAST_VAULT, link.getDevice().getAddress()).apply();
         finishRequest("Paired and encrypted. Enter the vault PIN to mount USB.");
     }
 

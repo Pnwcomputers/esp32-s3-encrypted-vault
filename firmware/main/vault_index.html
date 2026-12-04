@@ -28,6 +28,8 @@
 <label for="wifi_pass">New Wi-Fi password (leave blank to keep)</label><input id="wifi_pass" type="password" minlength="8" maxlength="63" autocomplete="new-password">
 <label for="wifi_channel">Wi-Fi channel (1–11)</label><input id="wifi_channel" type="number" min="1" max="11" required>
 <label><input type="checkbox" id="wifi_hidden"> Hide network name (you must reconnect manually)</label>
+<label><input type="checkbox" id="lcd_hide_wifi"> Hide the Wi-Fi password and QR code on the screen (keep a copy of the password first)</label>
+<label><input type="checkbox" id="ble_enabled"> Bluetooth unlock for the Android app (off by default; turn on only if you use the app)</label>
 <label for="auto_lock_sec">Idle lock in seconds (0 disables; otherwise 30–86400)</label><input id="auto_lock_sec" type="number" min="0" max="86400" required>
 <label><input type="checkbox" id="usb_enabled"> Enable USB desktop access after restart</label>
 <label><input type="checkbox" id="usb_read_only"> Write-block the SD card drive by default (read-only; change it per connection on the drive card)</label>
@@ -49,7 +51,7 @@
 <label for="new_pin">New PIN or passphrase (6–63 characters)</label><input id="new_pin" type="password" minlength="6" maxlength="63" required autocomplete="new-password">
 <label for="confirm_pin">Confirm new credential</label><input id="confirm_pin" type="password" maxlength="63" required autocomplete="new-password"><button>Change credential</button></form></section>
 </div>
-<p>Wi-Fi stays available while locked. Files on the SD card are encrypted; this local control page uses HTTP over your WPA2 network. Anyone with USB access can use the vault while it is unlocked. Change the default Wi-Fi password in settings.</p>
+<p>Wi-Fi stays available while locked. Files on the SD card are encrypted; this local control page uses HTTP over your WPA2 network. Anyone with USB access can use the vault while it is unlocked. Each vault has its own random Wi-Fi password, shown on its screen while it is locked (you can hide it in settings). Bluetooth unlock is off unless you turn it on.</p>
 <script>
 'use strict';
 const $=id=>document.getElementById(id);
@@ -74,7 +76,7 @@ $('lockButton').onclick=()=>perform(async()=>{await json('/api/lock',{});token='
 $('refreshButton').onclick=()=>perform(loadFiles);
 $('usbConnect').onclick=()=>perform(async()=>{const ro=$('usbReadOnly').checked;await json('/api/usb/connect',{read_only:ro});message(ro?'SD card drive connecting read-only (write-blocked). Open File Explorer after it appears.':'SD card drive connecting. Open File Explorer after it appears.');});
 $('files').onchange=()=>perform(async()=>{const files=[...$('files').files];$('transfer').hidden=false;try{for(let i=0;i<files.length;i++){const f=files[i];$('transferText').textContent='Encrypting and uploading '+f.name;const r=await request('/api/upload?name='+encodeURIComponent(f.name),{method:'POST',body:f});const d=await r.json();if(!d.success)throw Error(d.error||'Upload failed');$('transfer').value=100*(i+1)/files.length;}message('Uploads complete');await loadFiles();}finally{$('files').value='';$('transfer').hidden=true;$('transferText').textContent='';}});
-const numbers=['wifi_channel','auto_lock_sec','led_mode','lcd_brightness','lcd_rotation'];const bools=['wifi_hidden','usb_enabled','usb_read_only'];
+const numbers=['wifi_channel','auto_lock_sec','led_mode','lcd_brightness','lcd_rotation'];const bools=['wifi_hidden','usb_enabled','usb_read_only','ble_enabled','lcd_hide_wifi'];
 async function loadSettings(){const c=await json('/api/settings');for(const k of ['wifi_ssid',...numbers])$(k).value=c[k];for(const k of bools)$(k).checked=c[k];if(!driveBusy)$('usbReadOnly').checked=c.usb_read_only;}
 $('settingsForm').onsubmit=e=>{e.preventDefault();perform(async()=>{const c={wifi_ssid:$('wifi_ssid').value,wifi_pass:$('wifi_pass').value,current_pin:$('current_pin').value};for(const k of numbers)c[k]=Number($(k).value);for(const k of bools)c[k]=$(k).checked;await json('/api/settings',c);$('current_pin').value=$('wifi_pass').value='';message('Settings saved. Restart when ready. Reconnect using the new Wi-Fi settings after restart.');});};
 $('restartButton').onclick=()=>perform(async()=>{if(!confirm('Restart and lock the vault? Reconnect with your saved Wi-Fi settings.'))return;await json('/api/restart',{});token='';showLocked();message('Restarting. Reconnect to Wi-Fi and reopen 192.168.4.1.');});
