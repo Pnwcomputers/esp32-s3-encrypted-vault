@@ -1,0 +1,3 @@
+# Test-only Python dependencies (tests/run_checks.py).
+# 48.0.0 is the first release whose wheels support ML-KEM-768 (pq_reference.py).
+cryptography>=48.0.0

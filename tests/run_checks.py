@@ -90,6 +90,47 @@ with tempfile.TemporaryDirectory() as temp:
                              capture_output=True, text=True).stdout.strip()
         assert out == dek.hex()
     print('Recovery key format matches the Python reference in both directions', flush=True)
+    # Post-quantum Bluetooth unlock (VPQ1): firmware vault_pq.c + vendored
+    # mlkem-native, checked against RFC 5869 and pyca/cryptography (OpenSSL's
+    # independent ML-KEM-768) in both directions.
+    mlkem = main.parent/'components'/'mlkem_native'
+    pq_target = Path(temp)/'pq-test'
+    subprocess.run(['gcc', '-std=gnu11', '-g', '-fsanitize=address,undefined',
+        '-Werror=implicit-function-declaration', '-Wno-unused-function', '-Wno-deprecated-declarations',
+        '-I'+str(host/'crypto_mock'), '-I'+str(host/'include'), '-I'+str(main),
+        '-I'+str(mlkem/'include'), '-I'+str(mlkem), '-I'+str(mlkem/'mlkem'),
+        str(host/'test_pq.c'), str(mlkem/'vault_mlkem.c'), '-lcrypto', '-o', str(pq_target)], check=True)
+    subprocess.run([str(pq_target), 'selftest'], check=True)
+    try:
+        import pq_reference as pq
+        pq.public_key(bytes(64))
+    except Exception as exc:  # ImportError, or a backend without ML-KEM
+        print(f'ML-KEM-capable cryptography unavailable ({exc.__class__.__name__}): '
+              'install tests/requirements.txt; VPQ1 cross-check skipped.')
+    else:
+        def pq_run(*argv):
+            return subprocess.run([str(pq_target), *argv], check=True, capture_output=True,
+                                  text=True).stdout.strip()
+        pins = ('1', '123456', 'pässwörd ✓', 'x' * 63)
+        for i in range(24):
+            seed = os.urandom(64)
+            ek = bytes.fromhex(pq_run('keygen', seed.hex()))
+            assert ek == pq.public_key(seed), 'FIPS 203 KeyGen differs from OpenSSL for one seed'
+            pin, read_only = pins[i % len(pins)], bool(i % 2)
+            request = pq.seal(ek, read_only, pin)
+            assert pq_run('open', seed.hex(), request.hex()) == f'{int(read_only)} {pin}'
+            sealed = bytes.fromhex(pq_run('seal', ek.hex(), str(int(read_only)), pin, os.urandom(32).hex()))
+            assert pq.open_request(seed, sealed) == (read_only, pin)
+            tampered = bytearray(request)
+            tampered[os.urandom(1)[0] * len(tampered) // 256] ^= 0x80
+            assert pq_run('open', seed.hex(), bytes(tampered).hex()).startswith('error')
+        from cryptography.hazmat.primitives import hashes
+        from cryptography.hazmat.primitives.kdf.hkdf import HKDF
+        for salt_len, ikm_len, info_len, out_len in ((32, 32, 28, 44), (0, 22, 0, 42), (80, 80, 80, 82), (7, 1, 3, 255)):
+            salt, ikm, info = os.urandom(salt_len), os.urandom(ikm_len), os.urandom(info_len)
+            ref = HKDF(algorithm=hashes.SHA256(), length=out_len, salt=salt or None, info=info).derive(ikm)
+            assert pq_run('hkdf', salt.hex(), ikm.hex(), info.hex(), str(out_len)) == ref.hex()
+        print('Post-quantum unlock matches the OpenSSL ML-KEM reference in both directions', flush=True)
     disk_root = Path(temp)/'msc'
     disk_root.mkdir()
     disk_target = Path(temp)/'drive-test'
