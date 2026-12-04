@@ -11,10 +11,10 @@
 ![Encryption](https://img.shields.io/badge/Encryption-AES--256--GCM-green)
 ![KDF](https://img.shields.io/badge/KDF-PBKDF2--HMAC--SHA256-green)
 ![Status](https://img.shields.io/badge/Status-Development%20Build-orange)
-![GitHub issues](https://img.shields.io/github/issues/Pnwcomputers/esp32-s3-encrypted-drive)
+![GitHub issues](https://img.shields.io/github/issues/Pnwcomputers/esp32-s3-encrypted-vault)
 ![Maintenance](https://img.shields.io/badge/Maintained-Yes-green)
 ![License](https://img.shields.io/badge/License-MIT-yellow)
-![Release](https://img.shields.io/github/v/release/Pnwcomputers/esp32-s3-encrypted-drive)
+![Release](https://img.shields.io/github/v/release/Pnwcomputers/esp32-s3-encrypted-vault)
 
 ### **A ~$100 +/- Encrypted USB Drive You Build Yourself: Using an ESP32-S3 and a microSD Card, Unlocked From a Local Web Portal!!**
 
@@ -23,7 +23,7 @@ Need more space?
 Swap in a bigger card. 
 The firmware is open source (MIT), so you can read exactly how your data is protected.
 
-Development firmware for the [**Waveshare ESP32-S3-LCD-1.47**](https://a.co/d/0b47s5Qs) (specifically the USB-A thumb-drive form factor) that turns a plain microSD card into an encrypted vault. The card holds only AES-256-GCM ciphertext. The device hosts its own Wi-Fi access point and web portal; after you unlock there, the ESP32 exposes the decrypted volume to the host computer as a real USB drive, decrypting and encrypting every block on the fly. No router, no internet, no buttons, no touch input.
+Development firmware for the [**Waveshare ESP32-S3-LCD-1.47**](https://a.co/d/0b47s5Qs) (specifically the USB-A thumb-drive form factor) that turns a plain microSD card into an encrypted vault. The card holds only AES-256-GCM ciphertext. The device hosts its own Wi-Fi access point and web portal; after you unlock there, the ESP32 exposes the decrypted volume to the host computer as a real USB drive, decrypting and encrypting every block on the fly. No router, no internet, no buttons, no touch input. The same firmware also builds for the [**LILYGO T-Dongle-S3**](docs/T_DONGLE_S3.md) USB stick, which is not yet tested on hardware.
 
 > ⚠️ **This is a development build for disposable test data.** The ESP-IDF 5.5.5 target build is clean, the host regression suite passes, and the encrypted USB drive has been verified creating, mounting (FAT32), reading and writing on real Windows. Device-bound keys, authenticated transport, Secure Boot/flash encryption and an independent security review are **not** done; see [Security Model & Limits](#️-security-model--limits).
 
@@ -55,10 +55,12 @@ Use disposable test data with the prototype. Compare commercial models using the
 | Area | State |
 |------|-------|
 | ESP-IDF 5.5.5 target build & link | ✅ Clean (no warnings) |
-| Host regression suite (ASan/UBSan) | ✅ 17 Python + native firmware + encrypted-drive checks pass |
+| Host regression suite (ASan/UBSan) | ✅ 17 Python + native firmware + encrypted-drive checks pass, plus recovery-key and ML-KEM cross-checks against independent references |
 | Phone/web setup, unlock, credential rotation | ✅ Verified on hardware |
 | Encrypted USB-serial (CDC) file round-trips | ✅ Verified on hardware (0 B … 64 KiB, SHA-256 match) |
 | **Encrypted USB drive (MSC) on Windows** | ✅ Create + mount (FAT32) + read/write/delete verified |
+| Flashable firmware for both boards from CI | ✅ Built on every push and pull request |
+| LILYGO T-Dongle-S3 | ⏳ Builds in CI; not yet tested on hardware |
 | On-device durability: eject/remount, power-cycle, long transfers, max catalog | ⏳ Needs further exercise |
 | Device-bound keys, HTTPS, Secure Boot, signed updates, security review | ❌ Deferred (see Roadmap) |
 
@@ -88,9 +90,10 @@ A full multi-dimension code + security review is in [`docs/CODE_REVIEW.md`](docs
 - **🔌 USB CDC file protocol + desktop tools**; A second interface offers a framed, CRC-checked file-transfer protocol with a Python CLI and GUI.
 - **🖥️ LCD status + RGB LED**; ST7789 1.47″ LCD status screen (LVGL 9) and a GPIO38 WS2812 status LED (normal / dim / off).
 - **🔒 Lock discipline**; Idle auto-lock, lock-on-eject, and credential rotation that rewraps the data key **without** rewriting file contents. Session keys are zeroed on lock.
-- **🧱 Journaled writes**; Host writes are cached in RAM (up to 512 KB / ~1 s) and committed in batches through an authenticated redo journal (then segments, maps and root) with `fsync`, plus `.tmp`/`.bak` atomic replacement. **Eject before unplugging**, or the last cached writes can be lost.
+- **🧱 Journaled writes**; Host writes are cached in RAM (up to 512 KB / ~1 s on the Waveshare board, 16 KB on the T-Dongle-S3, which has no PSRAM) and committed in batches, in the background while the host keeps writing, through an authenticated redo journal (then segments, maps and root) with `fsync`, plus `.tmp`/`.bak` atomic replacement. **Eject before unplugging**, or the last cached writes can be lost.
 - **🧪 Verifiable**; Host regression suite under AddressSanitizer/UBSan and a reproducible, isolated WSL target build.
 - **⚛️ Post-quantum Bluetooth unlock**; The Android app seals the PIN with a fresh ML-KEM-768 (NIST FIPS 203) key pair per unlock and AES-256-GCM, inside the paired Bluetooth link. A recorded unlock stays safe unless both ML-KEM and P-256 fall. Data at rest is AES-256, which is already quantum-resistant. See [`docs/POST_QUANTUM.md`](docs/POST_QUANTUM.md).
+- **🗝️ Recovery key**; An optional 30-character recovery key unlocks the card and sets a new PIN if the PIN is forgotten. Create, replace or remove it from the device page. See [`docs/RECOVERY_KEY.md`](docs/RECOVERY_KEY.md).
 - **🔑 Per-device Wi-Fi password**; Random on first boot (no shared factory password), shown with a scan-to-join QR code while locked.
 - **🚦 Persistent retry limit**; Failed PIN attempts survive power cycles and the wait grows up to 15 minutes, so unplugging doesn't reset guessing.
 - **🚫 No buttons or touch**; Everything is driven over Wi-Fi, Bluetooth and USB.
@@ -118,7 +121,7 @@ Target: **Waveshare ESP32-S3-LCD-1.47** (no touch), 16 MB flash, 8 MB embedded o
 
 ### Prerequisites
 
-- 💻 [Waveshare ESP32-S3-LCD-1.47 USB-A Board](https://a.co/d/0372fDFW) (16 MB flash, 8 MB PSRAM)
+- 💻 [Waveshare ESP32-S3-LCD-1.47 USB-A Board](https://a.co/d/0372fDFW) (16 MB flash, 8 MB PSRAM), or a LILYGO T-Dongle-S3 (original 0.96″ screen model; [untested, see its notes](docs/T_DONGLE_S3.md))
 - 💾 A [microSD card](https://a.co/d/02GP0tbx) (Start with disposable test data ONLY)
 - 🧰 [ESP-IDF](https://docs.espressif.com/projects/esp-idf/en/stable/esp32/get-started/index.html) **5.5.5** (the manifest pins the verified framework and component versions)
 - 🔌 USB-A connection + Host Computer
@@ -134,17 +137,35 @@ Target: **Waveshare ESP32-S3-LCD-1.47** (no touch), 16 MB flash, 8 MB embedded o
 6. **🔑 Change the PIN/passphrase** separately using the old credential plus confirmation. This rewraps the data key without rewriting file contents.
 7. **🗝️ Create a recovery key** under **Recovery key** on the same page and keep it away from the device. If the PIN is forgotten, **Forgot your PIN?** on the lock screen unlocks with it and sets a new PIN. Details in [`docs/RECOVERY_KEY.md`](docs/RECOVERY_KEY.md).
 
-### Flash a Release (no toolchain needed)
+### Flash Prebuilt Firmware (no toolchain needed)
 
-Download the assets from the [latest release](https://github.com/Pnwcomputers/esp32-s3-encrypted-drive/releases/latest), check them with `sha256sum -c SHA256SUMS`, put the board in download mode (hold **BOOT** while plugging it in), then:
+Each image runs on one board only, so pick the download for yours:
+
+| Board | CI download (current `main`) | GitHub release |
+|-------|------------------------------|----------------|
+| Waveshare ESP32-S3-LCD-1.47 | `esp32-vault-waveshare-s3-lcd-147-<commit>` | ✅ |
+| LILYGO T-Dongle-S3 | `esp32-vault-tdongle-s3-<commit>` | ❌ not packaged yet |
+
+Put the board in download mode first (hold **BOOT** while plugging it in), and install esptool with `pip install esptool`.
+
+**From CI (newest code, both boards).** Every build of `main` produces a download per board. Open the [Actions tab](https://github.com/Pnwcomputers/esp32-s3-encrypted-vault/actions/workflows/ci.yml?query=branch%3Amain), pick the newest successful **Vault checks** run, and download your board's file under **Artifacts** (you need to be signed in to GitHub). Unzip it, check it with `sha256sum -c SHA256SUMS`, then flash the whole image:
 
 ```sh
-pip install esptool
+esptool --chip esp32s3 --port YOUR_PORT write-flash 0x0 merged-binary.bin
+```
+
+The merged image also clears saved settings. To update and keep them, write only the application: `esptool --chip esp32s3 --port YOUR_PORT write-flash 0x10000 esp32_vault.bin`. Each download also has `BOARD.txt` and the `sdkconfig.built` it was made from.
+
+**From a release (Waveshare only).** Download the assets from the [latest release](https://github.com/Pnwcomputers/esp32-s3-encrypted-vault/releases/latest), check them with `sha256sum -c SHA256SUMS`, then:
+
+```sh
 esptool --chip esp32s3 --port YOUR_PORT write-flash \
   0x0 bootloader.bin 0x8000 partition-table.bin 0x10000 esp32_vault.bin
 ```
 
-Unplug and replug to boot. Release images contain no settings, so the device makes a new random Wi-Fi password and shows it on the screen. Flashing doesn't touch the microSD card.
+Releases are tagged less often than `main` changes. Features listed under **Unreleased** in the [changelog](Logs/CHANGELOG.md) (such as the recovery key, post-quantum Bluetooth unlock and T-Dongle-S3 support) are only in CI downloads and local builds until the next release.
+
+Unplug and replug to boot. Images contain no settings, so the device makes a new random Wi-Fi password and shows it on the screen. Flashing doesn't touch the microSD card. If you update the firmware, update the Android app too: older app versions can't use the new Bluetooth unlock.
 
 ### Build & Flash
 
@@ -157,7 +178,7 @@ idf.py build
 idf.py -p YOUR_PORT flash monitor
 ```
 
-The defaults select 16 MB flash, the custom partition table, long FAT filenames, USB CDC + MSC, and the board's octal PSRAM. The committed lockfile pins `esp_tinyusb`, `esp_lvgl_port`, LVGL 9 and `led_strip`.
+The defaults select the Waveshare board, 16 MB flash, the custom partition table, long FAT filenames, USB CDC + MSC, a 240 MHz CPU and the board's octal PSRAM. The committed lockfile pins `esp_tinyusb`, `esp_lvgl_port`, LVGL 9 and `led_strip`. If you built before, delete `firmware/sdkconfig` so changed defaults are picked up.
 
 **Isolated / reproducible build (no system ESP-IDF needed):**
 
@@ -166,7 +187,7 @@ bash tools/build_wsl.sh            # downloads pinned ESP-IDF + compiler to /var
 bash tools/build_wsl.sh --clean-config   # verify the committed sdkconfig defaults
 ```
 
-Outputs are copied to `artifacts/firmware/`. This helper builds **without** flashing.
+Outputs are copied to `artifacts/firmware/` (`artifacts/firmware-tdongle-s3/` for the T-Dongle-S3). This helper builds **without** flashing.
 
 **LILYGO T-Dongle-S3:** add the board overlay and use its own build directory (or `bash tools/build_wsl.sh --board tdongle-s3`):
 
@@ -199,7 +220,7 @@ python tests/run_checks.py
 python tests/run_checks.py --python-only
 ```
 
-The runner executes 17 Python regression functions plus a C regression executable built from the actual firmware web/config/runtime/storage/drive code. The Linux host harness needs GCC, OpenSSL dev headers and libcjson; it substitutes host crypto/HTTP/NVS/FreeRTOS adapters (it does **not** exercise mbedTLS or ESP32 drivers). AddressSanitizer and UndefinedBehaviorSanitizer are enabled. In restricted environments where LeakSanitizer can't read `/proc`, run `ASAN_OPTIONS=detect_leaks=0 python tests/run_checks.py`.
+The runner executes 17 Python regression functions plus C regression executables built from the actual firmware web/config/runtime/storage/recovery/drive code, and checks the recovery-key format and the post-quantum Bluetooth unlock against independent Python references. Install `tests/requirements.txt` for those cross-checks (they are skipped without it); with a JDK installed it also checks the Android app's unlock sealing against the firmware. The Linux host harness needs GCC, OpenSSL dev headers and libcjson; it substitutes host crypto/HTTP/NVS/FreeRTOS adapters (it does **not** exercise mbedTLS or ESP32 drivers). AddressSanitizer and UndefinedBehaviorSanitizer are enabled. In restricted environments where LeakSanitizer can't read `/proc`, run `ASAN_OPTIONS=detect_leaks=0 python tests/run_checks.py`.
 
 To confirm a removed card holds only ciphertext, use `tools/verify_sd_encryption.py`. It plants a canary file through the vault, then scans the removed card for it. See [Verify the card is encrypted](docs/VALIDATION.md#verify-the-card-is-encrypted).
 
@@ -213,12 +234,14 @@ See [validation results](docs/VALIDATION.md) and the [remaining hardware checks]
 | Device settings & HTTP API | [`docs/CONFIGURATION.md`](docs/CONFIGURATION.md) |
 | Encrypted USB drive | [`docs/USB_DRIVE.md`](docs/USB_DRIVE.md) |
 | Certification & tamper resistance | [Roadmap](docs/CERTIFICATION_AND_TAMPER_RESISTANCE.md) |
+| More boards & Android manager app | [Roadmap](docs/ROADMAP_BOARDS_AND_ANDROID.md) |
 | Android Bluetooth unlock | [Android app](android/README.md) |
 | Post-quantum posture & BLE unlock format | [`docs/POST_QUANTUM.md`](docs/POST_QUANTUM.md) |
 | USB CDC wire protocol | [`docs/PROTOCOL.md`](docs/PROTOCOL.md) |
 | Status LED patterns | [`docs/STATUS_LED.md`](docs/STATUS_LED.md) |
 | LILYGO T-Dongle-S3 board | [`docs/T_DONGLE_S3.md`](docs/T_DONGLE_S3.md) |
 | Setup & recovery | [`docs/PROVISIONING_AND_RECOVERY.md`](docs/PROVISIONING_AND_RECOVERY.md) |
+| Recovery key | [`docs/RECOVERY_KEY.md`](docs/RECOVERY_KEY.md) |
 | Security model & limits | [`docs/THREAT_MODEL.md`](docs/THREAT_MODEL.md) |
 | Proposed key design (future) | [`docs/KEY_DESIGN.md`](docs/KEY_DESIGN.md) |
 | Code & security review | [`docs/CODE_REVIEW.md`](docs/CODE_REVIEW.md) |
@@ -232,7 +255,7 @@ See [validation results](docs/VALIDATION.md) and the [remaining hardware checks]
 ## 🗂️ Project Structure
 
 ```text
-esp32-s3-encrypted-drive/
+esp32-s3-encrypted-vault/
 ├── firmware/
 │   ├── main/
 │   │   ├── main.c                 # Boot, LCD/LVGL, SoftAP, task wiring
@@ -240,6 +263,7 @@ esp32-s3-encrypted-drive/
 │   │   ├── vault_pq.*             # Post-quantum sealed unlock (ML-KEM-768 + HKDF + GCM)
 │   │   ├── vault_ble.*            # Bluetooth unlock service
 │   │   ├── vault_storage.*        # Catalog/index, key wrap, file chunks
+│   │   ├── vault_recovery.*       # Recovery key (format, wrap, unlock)
 │   │   ├── vault_drive.*          # Encrypted USB block device + redo journal
 │   │   ├── vault_msc.*            # TinyUSB Mass Storage callbacks
 │   │   ├── vault_web.*            # HTTP portal + REST API
@@ -255,9 +279,12 @@ esp32-s3-encrypted-drive/
 │   ├── sdkconfig.defaults         # Pinned build config (incl. PSRAM)
 │   ├── sdkconfig.defaults.tdongle_s3  # T-Dongle-S3 overlay (no PSRAM)
 │   └── dependencies.lock          # Resolved component versions
+├── android/                       # Android Bluetooth unlock app
 ├── desktop/                       # Python CLI + GUI + protocol
 ├── tests/                         # Python + native (ASan/UBSan) regressions
-├── tools/build_wsl.sh             # Reproducible isolated target build
+├── tools/build_wsl.sh             # Reproducible isolated target build (--board tdongle-s3)
+├── tools/package_firmware.py      # GitHub release packager (Waveshare)
+├── tools/usb_diagnostics.py       # Read USB drive speed/latency counters
 ├── tools/verify_sd_encryption.py  # Check a removed card holds only ciphertext
 ├── docs/                          # Threat model, protocol, validation, etc.
 │   └── archive/                   # Original design spec (historical)
@@ -274,7 +301,7 @@ esp32-s3-encrypted-drive/
 - 🌐 The controller uses **HTTP over WPA2, not HTTPS**. Each device has its own random Wi-Fi password, shown on its screen while locked, so anyone who can see the screen can join the network (they still need the PIN). Hide it in settings if that matters. Anyone with USB access can operate the vault while it is globally unlocked.
 - 🕵️ Names and timestamps are encrypted in the catalog, but raw container headers, file counts, lengths, allocation and access patterns remain observable. Nonces are random 96-bit values, not a counter with a uniqueness guarantee.
 - ⚛️ Bluetooth unlock (off by default) is post-quantum sealed. The **web unlock** relies on WPA2-PSK alone (no public-key step to break), and firmware integrity has no Secure Boot. See [`docs/POST_QUANTUM.md`](docs/POST_QUANTUM.md).
-- 🚦 Failed attempts are counted across restarts; the delay grows from 2 s to at most 15 minutes per attempt. Settings live in NVS **without flash encryption**. Secure Boot, flash encryption, signed updates, FIDO keys and credential recovery are **not** implemented.
+- 🚦 Failed attempts are counted across restarts; the delay grows from 2 s to at most 15 minutes per attempt. Settings live in NVS **without flash encryption**. Secure Boot, flash encryption, signed updates and FIDO keys are **not** implemented.
 - 🧱 File replacement uses checked writes, flush/sync and a recoverable backup-rename sequence; not a full filesystem journal or a guarantee against arbitrary SD corruption/power loss. There is **no anti-rollback** protection.
 
 **No eFuses are programmed by this project.** Full details in [`docs/THREAT_MODEL.md`](docs/THREAT_MODEL.md).
@@ -303,7 +330,7 @@ esp32-s3-encrypted-drive/
 
 ### 🧩 Hardware & Apps
 
-- **🔌 LILYGO T-Dongle-S3 support** (builds; hardware validation pending); The same firmware builds for the T-Dongle-S3 USB stick through a per-board pin/display/LED layer, with a 16 KB write cache because the board has no PSRAM. Still to do: hardware checks, a measured RAM budget, and release packages. See [`docs/T_DONGLE_S3.md`](docs/T_DONGLE_S3.md) and [`docs/ROADMAP_BOARDS_AND_ANDROID.md`](docs/ROADMAP_BOARDS_AND_ANDROID.md).
+- **🔌 LILYGO T-Dongle-S3 support** (builds; hardware validation pending); The same firmware builds for the T-Dongle-S3 USB stick through a per-board pin/display/LED layer, with a 16 KB write cache because the board has no PSRAM. CI already builds a flashable download for it. Still to do: hardware checks, a measured RAM budget, and release packages. See [`docs/T_DONGLE_S3.md`](docs/T_DONGLE_S3.md) and [`docs/ROADMAP_BOARDS_AND_ANDROID.md`](docs/ROADMAP_BOARDS_AND_ANDROID.md).
 - **📱 Android manager app**; Connect to, control and manage the vault from a phone instead of joining its Wi-Fi and opening a browser, including a way to recover the encrypted microSD card on another device if the board breaks. [Goals](docs/ROADMAP_BOARDS_AND_ANDROID.md#2-android-manager-app).
 
 ## 🤝 Contributing
@@ -332,18 +359,18 @@ The software is provided "as is", without warranty. It is a development build: d
 
 ## 📊 Statistics
 
-![GitHub stars](https://img.shields.io/github/stars/Pnwcomputers/esp32-s3-encrypted-drive)
-![GitHub forks](https://img.shields.io/github/forks/Pnwcomputers/esp32-s3-encrypted-drive)
-![GitHub issues](https://img.shields.io/github/issues/Pnwcomputers/esp32-s3-encrypted-drive)
-![GitHub last commit](https://img.shields.io/github/last-commit/Pnwcomputers/esp32-s3-encrypted-drive)
+![GitHub stars](https://img.shields.io/github/stars/Pnwcomputers/esp32-s3-encrypted-vault)
+![GitHub forks](https://img.shields.io/github/forks/Pnwcomputers/esp32-s3-encrypted-vault)
+![GitHub issues](https://img.shields.io/github/issues/Pnwcomputers/esp32-s3-encrypted-vault)
+![GitHub last commit](https://img.shields.io/github/last-commit/Pnwcomputers/esp32-s3-encrypted-vault)
 
 **🔐 Your files, encrypted on the card; unlocked only from your pocket, over a network no one else is on.**
 
 Built with ❤️ for privacy, reliability, and hardware you control.
 
-[⭐ Star this repo](https://github.com/Pnwcomputers/esp32-s3-encrypted-drive) if it's useful!
+[⭐ Star this repo](https://github.com/Pnwcomputers/esp32-s3-encrypted-vault) if it's useful!
 
 ---
 
-*Updated October 2026*
+*Updated December 2026*
 *Tested on the Waveshare ESP32-S3-LCD-1.47 (rev 0.2; 8 MB PSRAM, 16 MB flash). Development build; use disposable test data until hardware validation and a security review are complete.*
