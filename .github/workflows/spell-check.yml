@@ -15,4 +15,5 @@ jobs:
       - name: Spell Check
         uses: codespell-project/actions-codespell@v2
         with:
-          skip: .git,*.png,*.jpg
+          # Vendored upstream sources (Keccak lane names such as "Ake") are not ours to edit.
+          skip: .git,*.png,*.jpg,./firmware/components/mlkem_native/mlkem

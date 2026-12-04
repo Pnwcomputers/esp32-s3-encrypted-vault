@@ -44,8 +44,8 @@ servicing, so test the assembled product.
    and backups are handled. See the [key design proposal](KEY_DESIGN.md).
 3. **Test the complete access policy.** Confirm reset and power loss preserve
    retry state. Verify disabled service paths cannot unlock the vault and that a
-   rejected image leaves the device in a recoverable state. Address the shared
-   factory Wi-Fi credential and define how the production AP is provisioned or
+   rejected image leaves the device in a recoverable state. Each device now has
+   a random Wi-Fi password; define how the production AP is provisioned or
    disabled. Review BLE enrollment, wired USB exports, temporary files, logs,
    crash dumps and plaintext in memory. An unlocked USB host can retain copies
    of data the vault already sent. See [hardware validation](HARDWARE_VALIDATION.md).

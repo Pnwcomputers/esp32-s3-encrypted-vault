@@ -5,7 +5,7 @@ Connect to the device's Wi-Fi and open http://192.168.4.1. All management uses t
 | Setting | Accepted values | Factory default | Applies |
 |---|---|---|---|
 | Network name | 1–32 UTF-8 bytes, no control characters | MyEarPods | Restart |
-| Wi-Fi password | 8–63 printable ASCII characters; blank keeps existing | 53cur3ty | Restart |
+| Wi-Fi password | 8–63 printable ASCII characters; blank keeps existing. The old shared factory password is refused | Random per device (16 characters in four groups), made on first boot | Restart |
 | Channel | 1–11 | 1 | Restart |
 | Hidden network | On/off | Off | Restart |
 | Idle lock | 0 disables, otherwise 30–86400 seconds | 600 | After saving |
@@ -13,6 +13,10 @@ Connect to the device's Wi-Fi and open http://192.168.4.1. All management uses t
 | LED mode | Normal / dim / off | Normal | Restart |
 | LCD brightness | 10–100% | 100% | Restart |
 | LCD rotation | 0 / 90 / 180 / 270 degrees | 180 | Restart |
+| Hide Wi-Fi password on screen | On/off. Off shows the network, password and (portrait Waveshare screen) a join QR code while locked | Off | Restart |
+| Bluetooth unlock | On/off. Starts the Android app's [post-quantum unlock](POST_QUANTUM.md) service; it advertises only while locked | Off | Restart |
+
+Devices upgraded from firmware that still had the old shared factory password (`53cur3ty`) get a random one at the first boot of this version. Read it from the screen to reconnect. Every other saved setting is kept. Bluetooth unlock starts off after the upgrade; turn it on here if you use the Android app.
 
 Saving settings requires an unlocked browser session and the current vault credential. The Wi-Fi password is never returned by the settings API. Settings are persisted as a single versioned NVS blob; old per-setting NVS values are read for migration. An invalid saved configuration falls back to defaults. Write failures are reported and do not replace the active configuration in RAM.
 

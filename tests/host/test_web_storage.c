@@ -132,6 +132,26 @@ int main(void) {
  call("/api/status",HTTP_GET,NULL,token,api_status_handler);assert(strstr(r.response,"\"usb_drive_read_only\":false"));
  assert(tud_msc_is_writable_cb(0));
  assert(tud_msc_start_stop_cb(0,0,false,true));
+ // The old shared factory Wi-Fi password is refused; Bluetooth and screen switches persist.
+ call("/api/settings",HTTP_POST,"{\"current_pin\":\"123456\",\"wifi_pass\":\"53cur3ty\"}",token,api_settings_post);
+ assert(strstr(r.status,"400")&&strstr(r.response,"factory"));
+ call("/api/settings",HTTP_GET,NULL,token,api_settings_get);assert(strstr(r.response,"\"ble_enabled\":false")&&strstr(r.response,"\"lcd_hide_wifi\":false"));
+ call("/api/settings",HTTP_POST,"{\"current_pin\":\"123456\",\"ble_enabled\":true,\"lcd_hide_wifi\":true}",token,api_settings_post);assert(strstr(r.response,"\"success\":true"));
+ call("/api/settings",HTTP_GET,NULL,token,api_settings_get);assert(strstr(r.response,"\"ble_enabled\":true")&&strstr(r.response,"\"lcd_hide_wifi\":true"));
+ call("/api/settings",HTTP_POST,"{\"current_pin\":\"123456\",\"ble_enabled\":1}",token,api_settings_post);assert(strstr(r.status,"400"));
  call("/api/lock",HTTP_POST,"{}",token,api_lock_handler);assert(!vault_storage_is_unlocked());
+ // Failed attempts survive a restart (NVS), and the delay grows past 32 s.
+ extern uint16_t host_u16;
+ for(int i=1;i<=7;i++){host_time+=1000000000LL;call("/api/unlock",HTTP_POST,"{\"pin\":\"999999\"}",NULL,api_unlock_handler);
+  assert(strstr(r.response,"Incorrect PIN")&&host_u16==i);}
+ host_time+=60000000;assert(!vault_runtime_auth_allowed()); /* 7 failures: 2 minutes */
+ assert(vault_runtime_init()==ESP_OK); /* power cycle */
+ assert(!vault_runtime_auth_allowed());
+ call("/api/unlock",HTTP_POST,"{\"pin\":\"123456\"}",NULL,api_unlock_handler);assert(strstr(r.status,"429")&&strstr(r.response,"2 minutes"));
+ host_time+=119000000;call("/api/unlock",HTTP_POST,"{\"pin\":\"123456\"}",NULL,api_unlock_handler);assert(strstr(r.response,"seconds"));
+ host_time+=2000000;call("/api/unlock",HTTP_POST,"{\"pin\":\"123456\"}",NULL,api_unlock_handler);
+ assert(strstr(r.response,"\"success\":true")&&host_u16==0);
+ assert(vault_runtime_init()==ESP_OK&&vault_runtime_auth_allowed());
+ vault_storage_lock();
  free(data);puts("Host firmware regression checks passed (fragmented HTTP, sessions, settings, storage, credentials, recovery key, idle lock, USB ownership)");return 0;
 }

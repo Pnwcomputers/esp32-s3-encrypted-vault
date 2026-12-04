@@ -1,15 +1,35 @@
 #include "vault_config.h"
 #include "vault_board.h"
+#include "vault_crypto.h"
 #include <string.h>
 #include "esp_log.h"
 #include "nvs.h"
 #include "nvs_flash.h"
+#ifdef ESP_PLATFORM
+#include "bootloader_random.h"
+#endif
 
 static const char *TAG = "vault_config";
 static const char *NVS_NAMESPACE = "vault_cfg";
 
 static vault_config_t s_active_cfg;
 static bool s_inited = false;
+
+void vault_config_random_wifi_pass(char out[65]) {
+    static const char symbols[] = "abcdefghjkmnpqrstuvwxyz23456789"; /* 31 */
+    size_t n = 0;
+    for (int group = 0; group < VAULT_WIFI_PASS_GROUPS; group++) {
+        if (group) out[n++] = '-';
+        for (int i = 0; i < VAULT_WIFI_PASS_GROUP;) {
+            uint8_t b;
+            vault_crypto_random(&b, 1);
+            if (b >= 248) continue; /* 248 = 8 * 31: reject to stay uniform */
+            out[n++] = symbols[b % 31];
+            i++;
+        }
+    }
+    out[n] = 0;
+}
 
 static void set_defaults(vault_config_t *cfg) {
     memset(cfg, 0, sizeof(vault_config_t));
@@ -23,12 +43,22 @@ static void set_defaults(vault_config_t *cfg) {
     cfg->lcd_brightness = 100;
     cfg->lcd_rotation = VAULT_DEFAULT_LCD_ROTATION;
     cfg->usb_read_only = false;
+    cfg->ble_enabled = false;
+    cfg->lcd_hide_wifi = false;
 }
 
 esp_err_t vault_config_init(void) {
     if (s_inited) return ESP_OK;
+    /* vault_config_init runs before Wi-Fi and Bluetooth start, when the
+     * hardware RNG has no RF noise source; enable its internal entropy
+     * source for the password draw (not allowed once the radios run). */
+#ifdef ESP_PLATFORM
+    bootloader_random_enable();
+#endif
 
     set_defaults(&s_active_cfg);
+    /* Saved again when no current-layout blob exists or a password is made. */
+    bool needs_save = true;
 
     nvs_handle_t h;
     esp_err_t err = nvs_open(NVS_NAMESPACE, NVS_READONLY, &h);
@@ -62,11 +92,16 @@ esp_err_t vault_config_init(void) {
         vault_config_t saved;
         set_defaults(&saved);
         size_t saved_len = sizeof(saved);
-        /* Accept the current layout or the 1.1.x one, which lacks trailing fields. */
+        /* Accept the current layout or an older one that lacks trailing
+         * fields; those keep their set_defaults values. */
         if (nvs_get_blob(h, "config_v1", &saved, &saved_len) == ESP_OK &&
-            (saved_len == sizeof(saved) || saved_len == VAULT_CONFIG_LEGACY_SIZE)) {
+            (saved_len == sizeof(saved) || saved_len == VAULT_CONFIG_PRE_BLE_SIZE ||
+             saved_len == VAULT_CONFIG_LEGACY_SIZE)) {
             if (saved_len == VAULT_CONFIG_LEGACY_SIZE) saved.usb_read_only = false;
+            if (!strcmp(saved.wifi_pass, VAULT_DEFAULT_PASS)) vault_config_random_wifi_pass(saved.wifi_pass);
+            else if (saved_len == sizeof(saved)) needs_save = false;
             if (vault_config_validate(&saved) == ESP_OK) s_active_cfg = saved;
+            else needs_save = true;
         }
         nvs_close(h);
         ESP_LOGI(TAG, "Config loaded from NVS. SSID: %s", s_active_cfg.wifi_ssid);
@@ -74,8 +109,24 @@ esp_err_t vault_config_init(void) {
         ESP_LOGI(TAG, "No saved config in NVS; initialized with defaults");
     }
 
-    if (vault_config_validate(&s_active_cfg) != ESP_OK) set_defaults(&s_active_cfg);
+    /* No device keeps the shared factory password: first boot, an upgrade
+     * from older firmware or a reset gets a random one, saved and shown on
+     * the LCD. */
+    if (!strcmp(s_active_cfg.wifi_pass, VAULT_DEFAULT_PASS)) {
+        vault_config_random_wifi_pass(s_active_cfg.wifi_pass);
+        needs_save = true;
+    }
+    if (vault_config_validate(&s_active_cfg) != ESP_OK) {
+        set_defaults(&s_active_cfg);
+        vault_config_random_wifi_pass(s_active_cfg.wifi_pass);
+        needs_save = true;
+    }
+#ifdef ESP_PLATFORM
+    bootloader_random_disable();
+#endif
     s_inited = true;
+    if (needs_save && vault_config_save(&s_active_cfg) != ESP_OK)
+        ESP_LOGW(TAG, "Wi-Fi password could not be saved; it will change at the next boot");
     return ESP_OK;
 }
 
@@ -110,6 +161,7 @@ esp_err_t vault_config_save(const vault_config_t *new_cfg) {
 esp_err_t vault_config_reset_defaults(void) {
     vault_config_t defaults;
     set_defaults(&defaults);
+    vault_config_random_wifi_pass(defaults.wifi_pass);
     return vault_config_save(&defaults);
 }
 
@@ -122,7 +174,8 @@ esp_err_t vault_config_validate(const vault_config_t *cfg) {
         cfg->auto_lock_sec > 86400 || (cfg->auto_lock_sec && cfg->auto_lock_sec < 30) ||
         cfg->led_mode < VAULT_LED_MODE_NORMAL || cfg->led_mode > VAULT_LED_MODE_STEALTH ||
         cfg->lcd_brightness < 10 || cfg->lcd_brightness > 100 ||
-        cfg->lcd_rotation > 270 || cfg->lcd_rotation % 90) return ESP_ERR_INVALID_ARG;
+        cfg->lcd_rotation > 270 || cfg->lcd_rotation % 90 ||
+        !strcmp(cfg->wifi_pass, VAULT_DEFAULT_PASS)) return ESP_ERR_INVALID_ARG;
     for (size_t i = 0; i < ssid_len; i++)
         if ((unsigned char)cfg->wifi_ssid[i] < 32) return ESP_ERR_INVALID_ARG;
     for (size_t i = 0; i < pass_len; i++)

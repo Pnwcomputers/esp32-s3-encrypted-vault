@@ -82,8 +82,8 @@ plugging in. Flashing never touches the card.
    rotation to 180 in Device settings.
 2. **LED:** slow blue breathing while locked (patterns in
    [`STATUS_LED.md`](STATUS_LED.md)).
-3. **Wi-Fi and portal:** join `MyEarPods`, open `http://192.168.4.1`, set or
-   enter the PIN. Change the factory Wi-Fi password right away.
+3. **Wi-Fi and portal:** join `MyEarPods` with the password shown on the
+   screen, open `http://192.168.4.1`, set or enter the PIN.
 4. **Card:** the screen shows the card's free space. "SD card not detected"
    means the card or its pins; report it with the serial log.
 5. **USB drive:** press **Enable SD card drive**, copy a few files on, safely

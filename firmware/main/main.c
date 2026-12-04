@@ -57,7 +57,43 @@ static esp_lcd_panel_io_handle_t io_handle = NULL;
 static esp_lcd_panel_handle_t panel_handle = NULL;
 static lv_obj_t *ui_status_label = NULL;
 static lv_obj_t *ui_prompt_label = NULL;
+static lv_obj_t *ui_wifi_qr = NULL; /* Join-Wi-Fi QR code (portrait Waveshare screen) */
+static bool s_qr_shown;
 static vault_config_t s_boot_cfg;
+
+#if !VAULT_LCD_ST7735 && LV_USE_QRCODE
+/* Wi-Fi join string for phone cameras: WIFI:T:WPA;S:<ssid>;P:<pass>;; with
+ * \ ; , : " escaped (the format's special characters). */
+static void wifi_qr_text(char *out, size_t size) {
+    size_t n = 0;
+    const char *parts[] = {"WIFI:T:WPA;S:", s_boot_cfg.wifi_ssid, ";P:", s_boot_cfg.wifi_pass,
+                           s_boot_cfg.wifi_hidden ? ";H:true;;" : ";;"};
+    for (size_t p = 0; p < sizeof(parts) / sizeof(parts[0]); p++) {
+        bool escape = p == 1 || p == 3;
+        for (const char *c = parts[p]; *c && n + 2 < size; c++) {
+            if (escape && strchr("\\;,:\"", *c)) out[n++] = '\\';
+            out[n++] = *c;
+        }
+    }
+    out[n] = 0;
+}
+#endif
+
+/* Shows the join QR code under a short prompt, or hides it and centers the
+ * prompt again. Only the portrait Waveshare layout has room for it. */
+static void show_wifi_qr(bool show) {
+    if (!ui_wifi_qr || show == s_qr_shown) return;
+    lvgl_port_lock(0);
+    if (show) {
+        lv_obj_set_hidden(ui_wifi_qr, false);
+        lv_obj_align(ui_prompt_label, LV_ALIGN_TOP_MID, 0, 48);
+    } else {
+        lv_obj_set_hidden(ui_wifi_qr, true);
+        lv_obj_align(ui_prompt_label, LV_ALIGN_CENTER, 0, 10);
+    }
+    lvgl_port_unlock();
+    s_qr_shown = show;
+}
 
 static void display_status(const char *status, const char *detail) {
     lvgl_port_lock(0);
@@ -284,7 +320,7 @@ void init_ui(void) {
 #endif
 
     ui_prompt_label = lv_label_create(scr);
-    lv_label_set_text(ui_prompt_label, "Wi-Fi AP Active:\nMyEarPods\n\nIP Address:\n192.168.4.1");
+    lv_label_set_text(ui_prompt_label, "Starting...");
 #if VAULT_LCD_ST7735
     lv_obj_set_width(ui_prompt_label, lv_display_get_horizontal_resolution(disp) - 4);
     lv_obj_set_style_text_font(ui_prompt_label, &lv_font_montserrat_12, LV_PART_MAIN);
@@ -298,7 +334,29 @@ void init_ui(void) {
 #else
     lv_obj_align(ui_prompt_label, LV_ALIGN_CENTER, 0, 10);
 #endif
-    
+
+#if !VAULT_LCD_ST7735 && LV_USE_QRCODE
+    /* Scan to join the vault's Wi-Fi: black on white with a quiet zone, so
+     * phone cameras find it against the black screen. */
+    if (!s_boot_cfg.lcd_hide_wifi && s_boot_cfg.lcd_rotation % 180 == 0) {
+        char qr[160];
+        wifi_qr_text(qr, sizeof(qr));
+        ui_wifi_qr = lv_qrcode_create(scr);
+        lv_qrcode_set_size(ui_wifi_qr, 136);
+        lv_qrcode_set_dark_color(ui_wifi_qr, lv_color_hex(0x000000));
+        lv_qrcode_set_light_color(ui_wifi_qr, lv_color_hex(0xFFFFFF));
+        lv_qrcode_set_quiet_zone(ui_wifi_qr, true);
+        if (lv_qrcode_update(ui_wifi_qr, qr, strlen(qr)) != LV_RESULT_OK) {
+            lv_obj_delete(ui_wifi_qr);
+            ui_wifi_qr = NULL;
+        } else {
+            lv_obj_align(ui_wifi_qr, LV_ALIGN_BOTTOM_MID, 0, -14);
+            lv_obj_set_hidden(ui_wifi_qr, true);
+        }
+        memset(qr, 0, sizeof(qr));
+    }
+#endif
+
     lvgl_port_unlock();
 }
 
@@ -331,7 +389,12 @@ void app_main(void) {
     ESP_ERROR_CHECK(vault_web_start());
     cdc_protocol_set_ui_callback(usb_progress);
     if (s_boot_cfg.usb_enabled) ESP_ERROR_CHECK(cdc_protocol_init());
-    if (vault_ble_start() != ESP_OK) ESP_LOGW(TAG, "Bluetooth unlock unavailable");
+    /* Bluetooth is off unless turned on in the device settings: no radio
+     * listening for an unlock method that is not used. */
+    bool ble_on = false;
+    if (!s_boot_cfg.ble_enabled) ESP_LOGI(TAG, "Bluetooth unlock is off (device settings)");
+    else if (vault_ble_start() != ESP_OK) ESP_LOGW(TAG, "Bluetooth unlock unavailable");
+    else ble_on = true;
     if (!sd_ok) vault_status_led_set_state(VAULT_LED_RECOVERY_ERROR);
     else vault_status_led_set_state(VAULT_LED_LOCKED);
 
@@ -342,17 +405,31 @@ void app_main(void) {
         vault_storage_get_stats(&total, &free_mb, &count);
         bool unlocked = vault_storage_is_unlocked();
         vault_runtime_leave();
+        /* Advertise only while locked: nothing to unlock otherwise. */
+        if (ble_on) vault_ble_set_discoverable(!unlocked);
+        /* While locked, the screen shows how to join the vault's Wi-Fi
+         * (unless hidden in settings): network, password and, on the
+         * portrait Waveshare screen, a QR code. */
+        bool join_info = sd_ok && !unlocked && !s_boot_cfg.lcd_hide_wifi;
         /* Rendering can wait for LVGL/LCD work. USB must not wait for the
          * display while enumerating or serving filesystem requests. */
         char detail[256];
 #if VAULT_LCD_ST7735
         /* Four short lines fit under the status line on the 160x80 screen. */
-        if (sd_ok) snprintf(detail, sizeof(detail), "%s\n192.168.4.1\n%lu / %lu MB free\n%lu files",
+        if (join_info) snprintf(detail, sizeof(detail), "%s\n%s\n192.168.4.1\n%lu / %lu MB free",
+                                s_boot_cfg.wifi_ssid, s_boot_cfg.wifi_pass,
+                                (unsigned long)free_mb, (unsigned long)total);
+        else if (sd_ok) snprintf(detail, sizeof(detail), "%s\n192.168.4.1\n%lu / %lu MB free\n%lu files",
                             s_boot_cfg.wifi_ssid, (unsigned long)free_mb,
                             (unsigned long)total, (unsigned long)count);
         else snprintf(detail, sizeof(detail), "%s", vault_storage_unavailable_reason());
 #else
-        snprintf(detail, sizeof(detail), "%s\nhttp://192.168.4.1\n\n%lu / %lu MB free\n%lu files%s%s",
+        if (join_info && ui_wifi_qr) snprintf(detail, sizeof(detail), "Wi-Fi: %s\n%s\nhttp://192.168.4.1",
+                                              s_boot_cfg.wifi_ssid, s_boot_cfg.wifi_pass);
+        else if (join_info) snprintf(detail, sizeof(detail), "Wi-Fi: %s\n%s\nhttp://192.168.4.1\n\n%lu / %lu MB free",
+                                     s_boot_cfg.wifi_ssid, s_boot_cfg.wifi_pass,
+                                     (unsigned long)free_mb, (unsigned long)total);
+        else snprintf(detail, sizeof(detail), "%s\nhttp://192.168.4.1\n\n%lu / %lu MB free\n%lu files%s%s",
                  s_boot_cfg.wifi_ssid, (unsigned long)free_mb,
                  (unsigned long)total, (unsigned long)count,
                  sd_ok ? "" : "\n", sd_ok ? "" : vault_storage_unavailable_reason());
@@ -364,8 +441,12 @@ void app_main(void) {
 #else
             snprintf(detail, sizeof(detail), "Enter on Android\n\n%06ld", (long)passkey);
 #endif
+            show_wifi_qr(false);
             display_status("BLUETOOTH PAIRING", detail);
-        } else display_status(unlocked ? "VAULT UNLOCKED" : "VAULT LOCKED", detail);
+        } else {
+            show_wifi_qr(join_info);
+            display_status(unlocked ? "VAULT UNLOCKED" : "VAULT LOCKED", detail);
+        }
         vTaskDelay(pdMS_TO_TICKS(1000));
     }
 }

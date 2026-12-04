@@ -25,3 +25,18 @@ menu "ESP32 Vault board"
             card. 128 (512 KB) needs PSRAM; boards without PSRAM use 4.
 
 endmenu
+
+menu "ESP32 Vault Bluetooth unlock"
+
+    config VAULT_BLE_LEGACY_PIN_UNLOCK
+        bool "Also accept the legacy plaintext-PIN unlock characteristic"
+        default n
+        help
+            The Android app seals the PIN with ML-KEM-768 + AES-256-GCM
+            (docs/POST_QUANTUM.md) inside the Bluetooth link. The legacy
+            characteristic (UUID suffix 399c1001) takes the PIN protected
+            only by LE Secure Connections (P-256 ECDH), which a recording
+            could expose to a future quantum computer. Enable only to keep
+            an app older than the post-quantum update working.
+
+endmenu

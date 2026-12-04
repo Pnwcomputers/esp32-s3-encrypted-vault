@@ -8,6 +8,54 @@ Dated sections before 1.0.0 record development history before the first release.
 
 ## [Unreleased]
 
+### Firmware: safer defaults and easier joining
+- **No more shared Wi-Fi password.** Each vault makes its own random WPA2
+  password on first boot: 16 characters such as `k7mq-x9rd-…`, about 79 bits,
+  drawn while the RNG's internal entropy source is on. Devices upgraded from
+  firmware that still had `53cur3ty` get a new one at the first boot. Every
+  other setting is kept. The factory password can't be saved again.
+- **Join from the screen.** While locked, the screen shows the network,
+  password and address. The Waveshare board in portrait also shows a
+  scan-to-join QR code (LVGL `LV_USE_QRCODE`). *Hide the Wi-Fi password on
+  screen* in Device settings turns this off.
+- **Retry limit survives power cycles.** The failure count is kept in NVS.
+  The delay is 2, 4, 8, 16, 32 s, then 1, 2, 4, 8 and at most 15 minutes per
+  attempt. A restart starts the current delay again. The web page now says
+  how long to wait.
+- **Bluetooth off by default.** A new *Bluetooth unlock* setting (off by
+  default, and off after upgrading) starts the BLE service. When on, the
+  vault advertises only while locked.
+- Settings blob: two fields appended (`ble_enabled`, `lcd_hide_wifi`). Blobs
+  from 1.1.x and from builds since then still load.
+- Android: opens straight to the PIN for the last paired vault, and explains
+  that Bluetooth unlock must be turned on in the web settings.
+- Host tests: random-password format and uniform symbol use, factory-password
+  replacement and refusal, settings migration of three blob layouts, the
+  retry counter across a simulated restart, and the wait message.
+
+### Firmware + Android: post-quantum Bluetooth unlock
+- The Android unlock no longer sends the PIN as plain characteristic data,
+  protected only by the Bluetooth link's P-256 key exchange. For each unlock
+  the vault generates a fresh ML-KEM-768 key pair (NIST FIPS 203), and the
+  app seals the mode and PIN with AES-256-GCM under an HKDF-SHA256 key from
+  the ML-KEM shared secret. Reading a recorded unlock now requires breaking
+  both ML-KEM-768 and P-256. Format and posture: docs/POST_QUANTUM.md.
+- New characteristic `399c1003` (offer/read key, write sealed request in
+  200-byte fragments; MTU 247). Result code 8 = sealed request rejected.
+  The plaintext-PIN characteristic `399c1001` is compiled out unless
+  `CONFIG_VAULT_BLE_LEGACY_PIN_UNLOCK` is set. Apps older than this update
+  can no longer unlock, so update the app together with the firmware.
+- ML-KEM from mlkem-native v2.1.0, vendored as `components/mlkem_native`
+  (portable C, hardware RNG, keygen consistency test, heap temporaries). The
+  BLE unlock worker stack is 12 KB (was 8 KB). Default ATT MTU 247 (was 128).
+- Android 0.2: BouncyCastle `bcprov-jdk18on` 1.84 for ML-KEM. Android does not
+  expose ML-KEM to apps.
+- Host tests: RFC 5869 HKDF vectors, tamper and malformed-request cases, and
+  byte-for-byte cross-checks of key generation, sealing and opening against
+  OpenSSL's ML-KEM (pyca/cryptography ≥ 48, `tests/requirements.txt`). The
+  app's Java sealing code is checked against the firmware. CI installs the
+  test requirements. Spell check skips the vendored sources.
+
 ### Firmware: LILYGO T-Dongle-S3 (second board, untested on hardware)
 - The firmware now builds for the LILYGO T-Dongle-S3 as well as the Waveshare
   ESP32-S3-LCD-1.47. A `VAULT_BOARD` Kconfig choice and `vault_board.h` hold

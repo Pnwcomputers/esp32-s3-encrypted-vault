@@ -83,6 +83,16 @@ static bool authenticated(httpd_req_t *req) {
     for (unsigned i = 0; i < 64; i++) diff |= (unsigned char)supplied[i] ^ (unsigned char)s_token[i];
     return diff == 0;
 }
+/* "Wait N seconds/minutes before trying again", from the shared retry delay. */
+static const char *retry_message(void) {
+    static char msg[64];
+    int64_t seconds = (vault_runtime_retry_wait_us() + 999999) / 1000000;
+    if (seconds < 1) seconds = 1;
+    if (seconds < 120) snprintf(msg, sizeof(msg), "Too many attempts. Wait %lld seconds and try again", (long long)seconds);
+    else snprintf(msg, sizeof(msg), "Too many attempts. Wait %lld minutes and try again", (long long)((seconds + 59) / 60));
+    return msg;
+}
+
 static bool check_credential(const char *pin) {
     if (!vault_runtime_auth_allowed()) return false;
     bool accepted = vault_storage_verify_pin(pin) == ESP_OK;
@@ -176,7 +186,7 @@ static esp_err_t api_unlock_handler(httpd_req_t *req) {
         vault_secure_zero(pin, sizeof(pin));
         vault_secure_zero(buf, sizeof(buf));
         if (validation_error) return json_error(req, "400 Bad Request", validation_error);
-        return json_error(req, "429 Too Many Requests", "Wait before trying again");
+        return json_error(req, "429 Too Many Requests", retry_message());
     }
     esp_err_t err;
     if (creating) {
@@ -563,7 +573,7 @@ static esp_err_t api_recovery_unlock(httpd_req_t *req) {
     else if (!vault_storage_is_provisioned()) { status = "409 Conflict"; error = "This SD card has no vault yet"; }
     else if (vault_storage_is_unlocked()) { status = "409 Conflict"; error = "The vault is already unlocked; change the PIN in the vault settings"; }
     else if (strlen(new_pin) < 6 || strlen(new_pin) > 63) { status = "400 Bad Request"; error = "New credential must contain 6–63 UTF-8 bytes"; }
-    else if (!vault_runtime_auth_allowed()) { status = "429 Too Many Requests"; error = "Wait before trying again"; }
+    else if (!vault_runtime_auth_allowed()) { status = "429 Too Many Requests"; error = retry_message(); }
     else err = vault_storage_unlock_with_recovery(code, new_pin);
     vault_secure_zero(code, sizeof(code));
     vault_secure_zero(new_pin, sizeof(new_pin));
@@ -604,6 +614,8 @@ static esp_err_t api_settings_get(httpd_req_t *req) {
     cJSON_AddNumberToObject(o, "led_mode", cfg.led_mode);
     cJSON_AddNumberToObject(o, "lcd_brightness", cfg.lcd_brightness);
     cJSON_AddNumberToObject(o, "lcd_rotation", cfg.lcd_rotation);
+    cJSON_AddBoolToObject(o, "ble_enabled", cfg.ble_enabled);
+    cJSON_AddBoolToObject(o, "lcd_hide_wifi", cfg.lcd_hide_wifi);
     return send_json(req, o); /* Never return the Wi-Fi password. */
 }
 static esp_err_t api_settings_post(httpd_req_t *req) {
@@ -643,10 +655,16 @@ static esp_err_t api_settings_post(httpd_req_t *req) {
     BOOL_FIELD(wifi_hidden)
     BOOL_FIELD(usb_enabled)
     BOOL_FIELD(usb_read_only)
+    BOOL_FIELD(ble_enabled)
+    BOOL_FIELD(lcd_hide_wifi)
     #undef STRING_FIELD
     #undef NUMBER_FIELD
     #undef BOOL_FIELD
     cJSON_Delete(o);
+    if (valid && !strcmp(cfg.wifi_pass, VAULT_DEFAULT_PASS)) {
+        vault_secure_zero(&cfg, sizeof(cfg));
+        return json_error(req, "400 Bad Request", "That is the old shared factory Wi-Fi password; choose another");
+    }
     if (!valid || vault_config_validate(&cfg) != ESP_OK) return json_error(req, "400 Bad Request", "Invalid settings values");
     esp_err_t err = vault_config_save(&cfg);
     vault_secure_zero(&cfg, sizeof(cfg));

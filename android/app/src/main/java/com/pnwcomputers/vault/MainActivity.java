@@ -18,6 +18,8 @@ import android.view.View;
 import android.view.WindowManager;
 import android.widget.*;
 import java.nio.ByteBuffer;
+import java.security.GeneralSecurityException;
+import java.security.SecureRandom;
 import java.nio.CharBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
@@ -25,12 +27,18 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.bouncycastle.crypto.SecretWithEncapsulation;
+import org.bouncycastle.crypto.kems.MLKEMGenerator;
+import org.bouncycastle.crypto.params.MLKEMParameters;
+import org.bouncycastle.crypto.params.MLKEMPublicKeyParameters;
 
 @SuppressLint("MissingPermission") // All GATT and scan work follows the runtime permission check.
 public final class MainActivity extends Activity {
     private static final UUID SERVICE = uuid("0");
-    private static final UUID COMMAND = uuid("1");
     private static final UUID STATUS = uuid("2");
+    private static final String LAST_VAULT = "last_vault";
+    /** Post-quantum sealed unlock (docs/POST_QUANTUM.md). */
+    private static final UUID PQ = uuid("3");
     private static final String[] PERMISSIONS = {
         Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT
     };
@@ -42,7 +50,22 @@ public final class MainActivity extends Activity {
         "Too many attempts. Wait before trying again.",
         "Create the USB drive in the vault web interface first.",
         "Could not open the vault or export the drive. Check the SD card and USB settings.",
-        "Safely eject the drive on the computer before changing write protection."
+        "Safely eject the drive on the computer before changing write protection.",
+        "The vault could not verify the encrypted unlock request. Try again."
+    };
+    /** ML-KEM-768 encapsulation via BouncyCastle; Android exposes no ML-KEM API to apps. */
+    private static final PqUnlock.Kem KEM = ek -> {
+        SecretWithEncapsulation result = new MLKEMGenerator(new SecureRandom())
+                .generateEncapsulated(new MLKEMPublicKeyParameters(MLKEMParameters.ml_kem_768, ek));
+        try {
+            return new byte[][] {result.getSecret(), result.getEncapsulation()};
+        } finally {
+            try {
+                result.destroy();
+            } catch (javax.security.auth.DestroyFailedException ignored) {
+                // The secret copy returned above is wiped by PqUnlock.seal.
+            }
+        }
     };
 
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -50,8 +73,14 @@ public final class MainActivity extends Activity {
     private BluetoothLeScanner scanner;
     private ScanCallback scan;
     private BluetoothGatt gatt;
-    private BluetoothGattCharacteristic command;
+    private BluetoothGattCharacteristic pqChannel;
     private BluetoothGattCharacteristic result;
+    /* One unlock in flight: PIN bytes until sealed, then the sealed request. */
+    private byte[] pendingPin;
+    private boolean pendingReadOnly;
+    private PqUnlock.OfferReader offer;
+    private byte[] sealedRequest;
+    private int nextFragment;
     private TextView status;
     private Button scanButton;
     private Button unlockButton;
@@ -108,6 +137,22 @@ public final class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT_FULL < Build.VERSION_CODES_FULL.BAKLAVA_1) {
             status.setText("Bluetooth unlock requires Android 16 QPR2 or later.");
             scanButton.setEnabled(false);
+        } else if (hasPermissions()) {
+            reconnectLastVault();
+        }
+    }
+
+    /* Opens straight to the PIN for the vault last paired and verified here,
+     * without a scan. The vault must be locked: it advertises only then. */
+    private void reconnectLastVault() {
+        String last = getPreferences(MODE_PRIVATE).getString(LAST_VAULT, null);
+        BluetoothAdapter adapter = getSystemService(BluetoothManager.class).getAdapter();
+        if (last == null || adapter == null || !adapter.isEnabled()) return;
+        for (BluetoothDevice device : adapter.getBondedDevices()) {
+            if (device.getAddress().equals(last) && getPreferences(MODE_PRIVATE).getBoolean(last, false)) {
+                connect(device);
+                return;
+            }
         }
     }
 
@@ -156,7 +201,8 @@ public final class MainActivity extends Activity {
             stopScan();
             scanButton.setEnabled(true);
             if (found.isEmpty()) {
-                status.setText("No vault found. Check that it is powered and try again.");
+                status.setText("No vault found. Check that it is powered and locked, and that "
+                        + "Bluetooth unlock is on in the vault's web settings.");
                 return;
             }
             BluetoothDevice[] devices = found.values().toArray(new BluetoothDevice[0]);
@@ -217,10 +263,10 @@ public final class MainActivity extends Activity {
                 if (link != gatt) return;
                 BluetoothGattService service = link.getService(SERVICE);
                 if (code != BluetoothGatt.GATT_SUCCESS || service == null
-                        || (command = service.getCharacteristic(COMMAND)) == null
+                        || (pqChannel = service.getCharacteristic(PQ)) == null
                         || (result = service.getCharacteristic(STATUS)) == null) {
-                    fail("This firmware does not expose the vault unlock service.");
-                } else if (!link.requestMtu(128)) {
+                    fail("Update the vault firmware: it does not offer the post-quantum unlock.");
+                } else if (!link.requestMtu(PqUnlock.MIN_MTU)) {
                     fail("Could not negotiate Bluetooth packet size.");
                 }
             });
@@ -229,7 +275,7 @@ public final class MainActivity extends Activity {
         @Override public void onMtuChanged(BluetoothGatt link, int size, int code) {
             ui.post(() -> {
                 if (link != gatt) return;
-                if (code != BluetoothGatt.GATT_SUCCESS || size < 67) {
+                if (code != BluetoothGatt.GATT_SUCCESS || size < PqUnlock.MIN_MTU) {
                     fail("Bluetooth packet size is too small for this firmware.");
                     return;
                 }
@@ -241,14 +287,27 @@ public final class MainActivity extends Activity {
         @Override public void onCharacteristicWrite(BluetoothGatt link,
                 BluetoothGattCharacteristic characteristic, int code) {
             ui.post(() -> {
-                if (link != gatt || !COMMAND.equals(characteristic.getUuid())) return;
-                if (code == BluetoothGatt.GATT_SUCCESS) readResult(link);
-                else finishRequest("The vault rejected the Bluetooth request. Try again.");
+                if (link != gatt || !PQ.equals(characteristic.getUuid())) return;
+                if (code != BluetoothGatt.GATT_SUCCESS) {
+                    finishRequest("The vault rejected the Bluetooth request. Try again.");
+                } else if (sealedRequest == null) {
+                    readOffer(link); // OFFER accepted: the vault is generating a key pair.
+                } else if (nextFragment < PqUnlock.requestFragments()) {
+                    writeFragment(link);
+                } else {
+                    wipeRequest();
+                    readResult(link);
+                }
             });
         }
 
         @Override public void onCharacteristicRead(BluetoothGatt link,
                 BluetoothGattCharacteristic characteristic, byte[] value, int code) {
+            if (PQ.equals(characteristic.getUuid())) {
+                byte[] copy = value.clone();
+                ui.post(() -> onOffer(link, code, copy));
+                return;
+            }
             int state = value.length == 1 ? Byte.toUnsignedInt(value[0]) : -1;
             ui.post(() -> {
                 if (link != gatt || !STATUS.equals(characteristic.getUuid())) return;
@@ -298,6 +357,9 @@ public final class MainActivity extends Activity {
     }
 
     private void showPinEntry() {
+        BluetoothGatt link = gatt;
+        if (link != null)
+            getPreferences(MODE_PRIVATE).edit().putString(LAST_VAULT, link.getDevice().getAddress()).apply();
         finishRequest("Paired and encrypted. Enter the vault PIN to mount USB.");
     }
 
@@ -316,34 +378,80 @@ public final class MainActivity extends Activity {
         ByteBuffer encoded = StandardCharsets.UTF_8.encode(CharBuffer.wrap(characters));
         Arrays.fill(characters, '\0');
         int length = encoded.remaining();
-        if (length > 63 || length + 4 > mtu) {
+        if (length > PqUnlock.PIN_MAX) {
             Arrays.fill(encoded.array(), (byte) 0);
             status.setText("The vault PIN or passphrase exceeds 63 UTF-8 bytes.");
             return;
         }
-        byte[] request = new byte[length + 1];
-        request[0] = (byte) (readOnly.isChecked() ? 1 : 0);
-        encoded.get(request, 1, length);
+        pendingPin = new byte[length];
+        encoded.get(pendingPin);
         Arrays.fill(encoded.array(), (byte) 0);
+        pendingReadOnly = readOnly.isChecked();
+        offer = new PqUnlock.OfferReader();
+        sealedRequest = null;
+        nextFragment = 0;
         pin.getText().clear();
         pin.setEnabled(false);
         unlockButton.setEnabled(false);
-        status.setText("Unlocking…");
+        status.setText("Setting up a post-quantum encrypted channel…");
         deadline = SystemClock.elapsedRealtime() + 30_000;
-        try {
-            if (link.writeCharacteristic(command, request, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT)
-                    != BluetoothStatusCodes.SUCCESS) {
-                finishRequest("Could not send the unlock request.");
-                return;
-            }
-        } finally {
-            Arrays.fill(request, (byte) 0);
+        if (link.writeCharacteristic(pqChannel, new byte[] {PqUnlock.OP_OFFER},
+                BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT) != BluetoothStatusCodes.SUCCESS) {
+            finishRequest("Could not send the unlock request.");
+            return;
         }
         long requestDeadline = deadline;
         ui.postDelayed(() -> {
             if (gatt == link && requestDeadline == deadline && !pin.isEnabled())
                 fail("No result from the vault. Check the computer before retrying.");
         }, 30_000);
+    }
+
+    /* Reads the next fragment of the vault's single-use ML-KEM-768 key. */
+    private void readOffer(BluetoothGatt link) {
+        if (link != gatt) return;
+        if (SystemClock.elapsedRealtime() >= deadline || !secure(link) || !link.readCharacteristic(pqChannel))
+            finishRequest("Could not read the vault's encryption key. Try again.");
+    }
+
+    private void onOffer(BluetoothGatt link, int code, byte[] value) {
+        if (link != gatt || offer == null || pendingPin == null) return;
+        try {
+            int state = code == BluetoothGatt.GATT_SUCCESS ? offer.accept(value) : -1;
+            if (state == PqUnlock.STATE_GENERATING) {
+                ui.postDelayed(() -> readOffer(link), 100);
+            } else if (state != PqUnlock.STATE_READY) {
+                finishRequest("The vault could not prepare an encrypted channel. Try again.");
+            } else if (!offer.complete()) {
+                readOffer(link);
+            } else {
+                sealedRequest = PqUnlock.seal(offer.encapsulationKey(), pendingReadOnly, pendingPin, KEM);
+                Arrays.fill(pendingPin, (byte) 0);
+                pendingPin = null;
+                status.setText("Unlocking…");
+                writeFragment(link);
+            }
+        } catch (GeneralSecurityException | RuntimeException e) {
+            finishRequest("The vault's encryption key was not valid. Reconnect and try again.");
+        }
+    }
+
+    private void writeFragment(BluetoothGatt link) {
+        if (link != gatt || sealedRequest == null) return;
+        byte[] fragment = PqUnlock.requestFragment(sealedRequest, nextFragment++);
+        if (!secure(link) || link.writeCharacteristic(pqChannel, fragment,
+                BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT) != BluetoothStatusCodes.SUCCESS) {
+            finishRequest("Could not send the unlock request.");
+        }
+    }
+
+    private void wipeRequest() {
+        if (pendingPin != null) Arrays.fill(pendingPin, (byte) 0);
+        if (sealedRequest != null) Arrays.fill(sealedRequest, (byte) 0);
+        pendingPin = null;
+        sealedRequest = null;
+        offer = null;
+        nextFragment = 0;
     }
 
     private void readResult(BluetoothGatt link) {
@@ -353,6 +461,7 @@ public final class MainActivity extends Activity {
     }
 
     private void finishRequest(String feedback) {
+        wipeRequest();
         status.setText(feedback);
         pin.setEnabled(true);
         unlockButton.setEnabled(true);
@@ -371,6 +480,7 @@ public final class MainActivity extends Activity {
     }
 
     private void closeConnection() {
+        wipeRequest();
         BluetoothGatt link = gatt;
         gatt = null;
         verifiedPairing = false;
