@@ -90,7 +90,8 @@ A full multi-dimension code + security review is in [`docs/CODE_REVIEW.md`](docs
 - **🔒 Lock discipline**; Idle auto-lock, lock-on-eject, and credential rotation that rewraps the data key **without** rewriting file contents. Session keys are zeroed on lock.
 - **🧱 Journaled writes**; Host writes are cached in RAM (up to 512 KB / ~1 s) and committed in batches through an authenticated redo journal (then segments, maps and root) with `fsync`, plus `.tmp`/`.bak` atomic replacement. **Eject before unplugging**, or the last cached writes can be lost.
 - **🧪 Verifiable**; Host regression suite under AddressSanitizer/UBSan and a reproducible, isolated WSL target build.
-- **🚫 No buttons or touch**; Everything is driven over Wi-Fi and USB.
+- **⚛️ Post-quantum Bluetooth unlock**; The Android app seals the PIN with a fresh ML-KEM-768 (NIST FIPS 203) key pair per unlock and AES-256-GCM, inside the paired Bluetooth link. A recorded unlock stays safe unless both ML-KEM and P-256 fall. Data at rest is AES-256, which is already quantum-resistant. See [`docs/POST_QUANTUM.md`](docs/POST_QUANTUM.md).
+- **🚫 No buttons or touch**; Everything is driven over Wi-Fi, Bluetooth and USB.
 
 ## 🧩 How It Works
 
@@ -211,6 +212,7 @@ See [validation results](docs/VALIDATION.md) and the [remaining hardware checks]
 | Encrypted USB drive | [`docs/USB_DRIVE.md`](docs/USB_DRIVE.md) |
 | Certification & tamper resistance | [Roadmap](docs/CERTIFICATION_AND_TAMPER_RESISTANCE.md) |
 | Android Bluetooth unlock | [Android app](android/README.md) |
+| Post-quantum posture & BLE unlock format | [`docs/POST_QUANTUM.md`](docs/POST_QUANTUM.md) |
 | USB CDC wire protocol | [`docs/PROTOCOL.md`](docs/PROTOCOL.md) |
 | Status LED patterns | [`docs/STATUS_LED.md`](docs/STATUS_LED.md) |
 | LILYGO T-Dongle-S3 board | [`docs/T_DONGLE_S3.md`](docs/T_DONGLE_S3.md) |
@@ -233,6 +235,8 @@ esp32-s3-encrypted-drive/
 │   ├── main/
 │   │   ├── main.c                 # Boot, LCD/LVGL, SoftAP, task wiring
 │   │   ├── vault_crypto.*         # AES-256-GCM + PBKDF2 wrappers
+│   │   ├── vault_pq.*             # Post-quantum sealed unlock (ML-KEM-768 + HKDF + GCM)
+│   │   ├── vault_ble.*            # Bluetooth unlock service
 │   │   ├── vault_storage.*        # Catalog/index, key wrap, file chunks
 │   │   ├── vault_drive.*          # Encrypted USB block device + redo journal
 │   │   ├── vault_msc.*            # TinyUSB Mass Storage callbacks
@@ -244,6 +248,7 @@ esp32-s3-encrypted-drive/
 │   │   ├── vault_board.h          # Per-board pins (Waveshare / T-Dongle-S3)
 │   │   ├── vault_st7735.*         # T-Dongle-S3 screen driver
 │   │   └── status_led.*           # WS2812 or APA102 status LED
+│   ├── components/mlkem_native/   # Vendored mlkem-native (ML-KEM-768, FIPS 203)
 │   ├── partitions.csv             # Custom 16 MB partition table
 │   ├── sdkconfig.defaults         # Pinned build config (incl. PSRAM)
 │   ├── sdkconfig.defaults.tdongle_s3  # T-Dongle-S3 overlay (no PSRAM)
@@ -266,6 +271,7 @@ esp32-s3-encrypted-drive/
 - 🔑 A short numeric PIN is vulnerable to **offline guessing from a copied card**; PBKDF2 is 10,000 rounds and there is **no device-bound eFuse secret**. Anyone holding the optional recovery key and the card can read the vault.
 - 🌐 The controller uses **HTTP over WPA2, not HTTPS**. The factory Wi-Fi password (`53cur3ty`) is compiled into the firmware and identical across un-reconfigured devices; **change it before trusting the device.** Anyone with USB access can operate the vault while it is globally unlocked.
 - 🕵️ Names and timestamps are encrypted in the catalog, but raw container headers, file counts, lengths, allocation and access patterns remain observable. Nonces are random 96-bit values, not a counter with a uniqueness guarantee.
+- ⚛️ Bluetooth unlock is post-quantum sealed, but the **web unlock** relies on WPA2-PSK alone (no public-key step to break, but the shared factory PSK applies), and firmware integrity has no Secure Boot. See [`docs/POST_QUANTUM.md`](docs/POST_QUANTUM.md).
 - 🚦 Retry delays are RAM-only and reset on power cycle. Settings live in NVS **without flash encryption**. Secure Boot, flash encryption, signed updates, FIDO keys and credential recovery are **not** implemented.
 - 🧱 File replacement uses checked writes, flush/sync and a recoverable backup-rename sequence; not a full filesystem journal or a guarantee against arbitrary SD corruption/power loss. There is **no anti-rollback** protection.
 

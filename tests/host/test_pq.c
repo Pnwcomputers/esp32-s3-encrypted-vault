@@ -6,6 +6,7 @@
  *   test_pq open SEED64 REQUEST            open a request; print "mode pin"
  *   test_pq seal EK MODE PIN COINS32       print a request
  *   test_pq hkdf SALT IKM INFO LEN         print HKDF-SHA256 output
+ *   test_pq encaps EK                      print "shared-secret ciphertext"
  *
  * tests/run_checks.py drives the hex commands against tests/pq_reference.py,
  * an independent implementation on pyca/cryptography (OpenSSL's ML-KEM). */
@@ -203,6 +204,15 @@ int main(int argc, char **argv) {
         size_t n = (size_t)atoi(argv[5]);
         assert(n <= sizeof(out) && vault_pq_hkdf_sha256(s, sl, i, il, f, fl, out, n) == ESP_OK);
         hex(out, n);
+        return 0;
+    }
+    if (argc == 3 && !strcmp(argv[1], "encaps")) {
+        uint8_t ct[VAULT_MLKEM768_CIPHERTEXTBYTES], ss[VAULT_MLKEM768_SSBYTES];
+        assert(unhex(argv[2], ek, sizeof(ek)) == sizeof(ek));
+        assert(vault_mlkem768_enc(ct, ss, ek) == 0);
+        for (size_t i = 0; i < sizeof(ss); i++) printf("%02x", ss[i]);
+        putchar(' ');
+        hex(ct, sizeof(ct));
         return 0;
     }
     fprintf(stderr, "usage: see the comment at the top of test_pq.c\n");

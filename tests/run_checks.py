@@ -131,6 +131,26 @@ with tempfile.TemporaryDirectory() as temp:
             ref = HKDF(algorithm=hashes.SHA256(), length=out_len, salt=salt or None, info=info).derive(ikm)
             assert pq_run('hkdf', salt.hex(), ikm.hex(), info.hex(), str(out_len)) == ref.hex()
         print('Post-quantum unlock matches the OpenSSL ML-KEM reference in both directions', flush=True)
+        # The Android app's PqUnlock.java (fragments, HKDF, AES-GCM) against
+        # the firmware. Encapsulation comes from test_pq: the host JDK need
+        # not have ML-KEM, and the app's BouncyCastle call is a thin adapter.
+        if shutil.which('javac') and shutil.which('java'):
+            classes = Path(temp)/'java'
+            subprocess.run(['javac', '-d', str(classes),
+                str(root/'android'/'app'/'src'/'main'/'java'/'com'/'pnwcomputers'/'vault'/'PqUnlock.java'),
+                str(root/'tests'/'java'/'PqUnlockCheck.java')], check=True)
+            java = ['java', '-cp', str(classes), 'com.pnwcomputers.vault.PqUnlockCheck', str(pq_target)]
+            subprocess.run(java + ['selftest'], check=True)
+            for i, pin in enumerate(pins):
+                seed = os.urandom(64)
+                ek = bytes.fromhex(pq_run('keygen', seed.hex()))
+                request = subprocess.run(java + [ek.hex(), str(i % 2), pin], check=True,
+                                         capture_output=True, text=True).stdout.strip()
+                assert pq_run('open', seed.hex(), request) == f'{i % 2} {pin}'
+                assert pq.open_request(seed, bytes.fromhex(request)) == (bool(i % 2), pin)
+            print('Android app sealing opens in the firmware and the OpenSSL reference', flush=True)
+        else:
+            print('javac unavailable: Android PqUnlock check skipped.')
     disk_root = Path(temp)/'msc'
     disk_root.mkdir()
     disk_target = Path(temp)/'drive-test'

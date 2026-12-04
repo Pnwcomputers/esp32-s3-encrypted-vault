@@ -8,6 +8,29 @@ Dated sections before 1.0.0 record development history before the first release.
 
 ## [Unreleased]
 
+### Firmware + Android: post-quantum Bluetooth unlock
+- The Android unlock no longer sends the PIN as plain characteristic data,
+  protected only by the Bluetooth link's P-256 key exchange. For each unlock
+  the vault generates a fresh ML-KEM-768 key pair (NIST FIPS 203), and the
+  app seals the mode and PIN with AES-256-GCM under an HKDF-SHA256 key from
+  the ML-KEM shared secret. Reading a recorded unlock now requires breaking
+  both ML-KEM-768 and P-256. Format and posture: docs/POST_QUANTUM.md.
+- New characteristic `399c1003` (offer/read key, write sealed request in
+  200-byte fragments; MTU 247). Result code 8 = sealed request rejected.
+  The plaintext-PIN characteristic `399c1001` is compiled out unless
+  `CONFIG_VAULT_BLE_LEGACY_PIN_UNLOCK` is set. Apps older than this update
+  can no longer unlock, so update the app together with the firmware.
+- ML-KEM from mlkem-native v2.1.0, vendored as `components/mlkem_native`
+  (portable C, hardware RNG, keygen consistency test, heap temporaries). The
+  BLE unlock worker stack is 12 KB (was 8 KB). Default ATT MTU 247 (was 128).
+- Android 0.2: BouncyCastle `bcprov-jdk18on` 1.84 for ML-KEM. Android does not
+  expose ML-KEM to apps.
+- Host tests: RFC 5869 HKDF vectors, tamper and malformed-request cases, and
+  byte-for-byte cross-checks of key generation, sealing and opening against
+  OpenSSL's ML-KEM (pyca/cryptography ≥ 48, `tests/requirements.txt`). The
+  app's Java sealing code is checked against the firmware. CI installs the
+  test requirements. Spell check skips the vendored sources.
+
 ### Firmware: LILYGO T-Dongle-S3 (second board, untested on hardware)
 - The firmware now builds for the LILYGO T-Dongle-S3 as well as the Waveshare
   ESP32-S3-LCD-1.47. A `VAULT_BOARD` Kconfig choice and `vault_board.h` hold

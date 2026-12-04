@@ -28,19 +28,32 @@ LCD. Nearby devices permission is required.
 | Attribute | UUID suffix | Operation |
 | --- | --- | --- |
 | Service | `399c1000` | Advertised service |
-| Unlock command | `399c1001` | Write with response, one mode byte followed by 1–63 UTF-8 PIN bytes |
 | Result | `399c1002` | Read one status byte |
+| Post-quantum unlock | `399c1003` | Offer/read ML-KEM-768 key, write sealed request ([format](../docs/POST_QUANTUM.md)) |
 
-Full UUID form is `399c100N-bc55-482d-a8a2-5fe1776146a1`. Mode `0` requests
-read/write, and `1` requests read-only. The app requires an ATT MTU of at least
-67 bytes. Status codes 0 through 7 mean idle, pending, exported, incorrect PIN,
-retry later, image missing, storage/export error, and eject before changing
-mode. Key derivation and media preparation run off the BLE host task. Exported
-means the firmware is serving the USB image. The computer then mounts it on
-its own schedule.
+Full UUID form is `399c100N-bc55-482d-a8a2-5fe1776146a1`. The app never
+writes the PIN in the clear. For each unlock it asks the vault for a fresh
+ML-KEM-768 key pair and reads the encapsulation key in six fragments. It
+then seals the mode and PIN with AES-256-GCM under a key derived from an
+ML-KEM shared secret, and writes the 1170-byte request in six fragments.
+Reading the PIN from a Bluetooth recording therefore requires breaking both
+ML-KEM-768 and the link's P-256 key exchange. ML-KEM comes from BouncyCastle
+(`bcprov-jdk18on` 1.84) because Android does not expose ML-KEM to apps. The
+app requires an ATT MTU of at least 247 bytes.
+
+Mode `0` requests read/write, and `1` requests read-only. Status codes 0
+through 8 mean idle, pending, exported, incorrect PIN, retry later, image
+missing, storage/export error, eject before changing mode, and sealed request
+rejected. Key derivation and media preparation run off the BLE host task.
+Exported means the firmware is serving the USB image. The computer then
+mounts it on its own schedule.
+
+Firmware from before the post-quantum update has no `399c1003`, and this app
+asks for a firmware update. The firmware's legacy plaintext characteristic
+`399c1001` exists only when `CONFIG_VAULT_BLE_LEGACY_PIN_UNLOCK` is enabled.
 
 The firmware requires authenticated LE Secure Connections and a 16-byte link
 key. The web and BLE controllers share one PIN backoff budget. First pairing
 requires access to the LCD, and bonds are stored in the board's NVS. The vault
 still requires its PIN for every app unlock. The app clears its credential
-entry after sending and does not save it to disk.
+entry and wipes the PIN bytes after sealing, and does not save them to disk.
