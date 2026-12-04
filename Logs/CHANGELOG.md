@@ -8,6 +8,17 @@ Dated sections before 1.0.0 record development history before the first release.
 
 ## [Unreleased]
 
+### Docs: README brought up to date
+- How to get flashable firmware for each board: the per-board CI download
+  from the newest `main` build (Waveshare and T-Dongle-S3), or a release
+  (Waveshare only, and only with features from before the last tag).
+- Recovery key listed as a feature and in the docs table; the security limits
+  no longer say credential recovery is missing.
+- Write cache size per board (512 KB Waveshare, 16 KB T-Dongle-S3), the
+  240 MHz default and a note to delete an old `firmware/sdkconfig`, the
+  recovery-key and ML-KEM cross-checks in the test runner, and repository
+  links and badges pointing at the repository's current name.
+
 ### Firmware: safer defaults and easier joining
 - **No more shared Wi-Fi password.** Each vault makes its own random WPA2
   password on first boot: 16 characters such as `k7mq-x9rd-…`, about 79 bits,
