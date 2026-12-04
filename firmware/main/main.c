@@ -61,6 +61,7 @@ static lv_obj_t *ui_wifi_qr = NULL; /* Join-Wi-Fi QR code (portrait Waveshare sc
 static bool s_qr_shown;
 static vault_config_t s_boot_cfg;
 
+#if !VAULT_LCD_ST7735 && LV_USE_QRCODE
 /* Wi-Fi join string for phone cameras: WIFI:T:WPA;S:<ssid>;P:<pass>;; with
  * \ ; , : " escaped (the format's special characters). */
 static void wifi_qr_text(char *out, size_t size) {
@@ -76,6 +77,7 @@ static void wifi_qr_text(char *out, size_t size) {
     }
     out[n] = 0;
 }
+#endif
 
 /* Shows the join QR code under a short prompt, or hides it and centers the
  * prompt again. Only the portrait Waveshare layout has room for it. */
@@ -83,10 +85,10 @@ static void show_wifi_qr(bool show) {
     if (!ui_wifi_qr || show == s_qr_shown) return;
     lvgl_port_lock(0);
     if (show) {
-        lv_obj_remove_flag(ui_wifi_qr, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_set_hidden(ui_wifi_qr, false);
         lv_obj_align(ui_prompt_label, LV_ALIGN_TOP_MID, 0, 48);
     } else {
-        lv_obj_add_flag(ui_wifi_qr, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_set_hidden(ui_wifi_qr, true);
         lv_obj_align(ui_prompt_label, LV_ALIGN_CENTER, 0, 10);
     }
     lvgl_port_unlock();
@@ -349,7 +351,7 @@ void init_ui(void) {
             ui_wifi_qr = NULL;
         } else {
             lv_obj_align(ui_wifi_qr, LV_ALIGN_BOTTOM_MID, 0, -14);
-            lv_obj_add_flag(ui_wifi_qr, LV_OBJ_FLAG_HIDDEN);
+            lv_obj_set_hidden(ui_wifi_qr, true);
         }
         memset(qr, 0, sizeof(qr));
     }
