@@ -50,6 +50,17 @@ void vault_drive_commit_run(void);
  * failure. Never waits for a commit in progress. */
 esp_err_t vault_drive_idle_flush(void);
 
+/* Read-ahead. TinyUSB asks for the next chunk of a READ only after the last
+ * one has been sent, so a synchronous read never overlaps the SD read and
+ * decryption with the USB transfer. With a prefetch task, a sequential read
+ * kicks it to decrypt the following blocks into RAM under the I/O lock while
+ * the host is still receiving; the next callback then only copies them.
+ * Needs vault_drive_set_async (for the lock). kick wakes the task, which
+ * calls vault_drive_prefetch_run(). Any write stops read-ahead. Set once,
+ * before the first open. */
+void vault_drive_set_prefetch(void (*kick)(void));
+void vault_drive_prefetch_run(void);
+
 /* Cumulative timings since the drive was opened, for diagnostics. */
 typedef struct {
     uint32_t commits, commit_blocks;   /* commits and data blocks committed */
@@ -60,5 +71,7 @@ typedef struct {
     bool background;                   /* second cache allocated, commits overlap USB */
     uint32_t cluster_bytes, fat_kib, segments; /* volume geometry */
     bool aligned;                      /* clusters start on 4 KiB block boundaries */
+    uint32_t ahead_cap;                /* read-ahead window in blocks (0 = none yet) */
+    uint32_t ahead_blocks, ahead_hits; /* blocks decrypted ahead, reads served from them */
 } vault_drive_stats_t;
 void vault_drive_get_stats(vault_drive_stats_t *out);

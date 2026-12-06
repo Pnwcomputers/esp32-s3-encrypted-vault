@@ -24,6 +24,16 @@ menu "ESP32 Vault board"
             Host writes held in RAM before one encrypted commit to the SD
             card. 128 (512 KB) needs PSRAM; boards without PSRAM use 4.
 
+    config VAULT_DRIVE_PREFETCH_BLOCKS
+        int "USB drive read-ahead, in 4 KB blocks"
+        range 0 64
+        default 4 if VAULT_BOARD_TDONGLE_S3
+        default 32
+        help
+            Blocks decrypted ahead of a sequential USB read while the previous
+            chunk is still going out over USB. 32 (128 KB) uses PSRAM; boards
+            without PSRAM use 4 (16 KB of internal RAM). 0 disables read-ahead.
+
 endmenu
 
 menu "ESP32 Vault Bluetooth unlock"

@@ -128,6 +128,22 @@ sector-aligned chunks, so FatFs moves whole sectors with multi-sector commands:
   SD read (read-ahead). Staged records are discarded whenever the backing files
   change. Whole-block reads decrypt straight into the USB buffer.
 
+TinyUSB has one 8 KiB buffer per MSC interface. It calls the read callback, sends
+the result, and only after the host has taken it asks for the next chunk. A
+synchronous read therefore adds the SD read and decryption to every chunk's USB
+time instead of overlapping them. **USB read-ahead** fixes that: on the second
+consecutive block read, a `usb_drive_ahead` task starts decrypting the following
+blocks into a RAM window (32 blocks = 128 KiB in PSRAM on the Waveshare board,
+4 blocks = 16 KiB of internal RAM on the T-Dongle-S3, set by
+`CONFIG_VAULT_DRIVE_PREFETCH_BLOCKS`; 0 turns it off). It takes the drive's I/O
+lock one block at a time, so a host read never waits more than one block for it.
+While the host receives one chunk, the next is decrypted; its callback just copies
+it. Random access stops read-ahead, and so does any write. It only runs while
+both write caches are empty, so the window can never hold data older than a
+cached write. Without PSRAM the window is only allocated if at least 48 KiB of
+internal RAM would remain free; otherwise reads stay synchronous and the log
+says so.
+
 The drive keys one AES-GCM context per session instead of re-keying for every
 block. A new segment file is extended to its full size (about 64.4 MiB) the first
 time it is written, while free card space is still contiguous. Before this,
@@ -138,12 +154,18 @@ whatever the card had there before (often zeros); the authenticated map never
 treats them as data.
 
 Firmware defaults enable FAT fast-seek for read-only backing files, a 240 MHz
-CPU clock (GHASH runs in software on this chip) and an 8 KiB TinyUSB MSC buffer
-(two blocks per USB callback). `sdkconfig.defaults` only applies to options an
+CPU clock (GHASH runs in software on this chip), an 8 KiB TinyUSB MSC buffer
+(two blocks per USB callback), `-O2` compiler optimization instead of ESP-IDF's
+debug-oriented `-Og` default, and quad-I/O (QIO) flash instead of dual-I/O, so
+code fetched from flash after an instruction-cache miss arrives twice as fast.
+(The image header still says `dio`; ESP-IDF's bootloader switches the flash to
+QIO.) Both settings leave more internal RAM free than before: about 5 KB on each
+board in the ESP-IDF 5.5.5 build. `sdkconfig.defaults` only applies to options an
 existing `firmware/sdkconfig` does not already set. To pick up these defaults,
 delete `firmware/sdkconfig` and rebuild, or set `CONFIG_FATFS_USE_FASTSEEK=y`,
-`CONFIG_FATFS_FAST_SEEK_BUFFER_SIZE=256`, `CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_240=y`
-and `CONFIG_TINYUSB_MSC_BUFSIZE=8192` in menuconfig. The periodic
+`CONFIG_FATFS_FAST_SEEK_BUFFER_SIZE=256`, `CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_240=y`,
+`CONFIG_TINYUSB_MSC_BUFSIZE=8192`, `CONFIG_COMPILER_OPTIMIZATION_PERF=y` and
+`CONFIG_ESPTOOLPY_FLASHMODE_QIO=y` in menuconfig. The periodic
 LCD update releases the runtime gate before waiting for the display.
 USB reads/writes and explicit/idle cache flushes taking at least 250 ms log `Slow USB`
 with the LBA, size and elapsed time (including waiting for the runtime gate).
@@ -169,7 +191,11 @@ For speed work, run it for the length of a large copy. `rd_kib`/`rd_ms` and
 and `wait_ms` count how often and how long the host had to wait for a
 background commit; if `wait_ms` is most of `wr_ms`, commits are the
 bottleneck, and `encrypt_ms`, `journal_ms` and `apply_ms` show which part.
-`cluster`, `fat_kib` and `aligned` describe the open volume.
+`cluster`, `fat_kib` and `aligned` describe the open volume. `ahead_kib` is the
+read-ahead window (0 until the first sequential read), `ahead_decrypted` the
+blocks decrypted ahead and `ahead_hits` the host reads served from them. On a
+large sequential copy off the drive, `ahead_hits` should be close to
+`rd_kib / 4`; if it stays near zero, read-ahead is not engaging.
 
 The first write to a new 64 MiB segment allocates that whole file once, a short
 pause on top of the flush. Throughput after these changes has not yet been

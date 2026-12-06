@@ -182,6 +182,7 @@ with tempfile.TemporaryDirectory() as temp:
     subprocess.run(['gcc', '-std=gnu11', '-g', '-fsanitize=address,undefined',
         '-Werror=implicit-function-declaration', '-I'+str(host/'include'), '-I'+str(main),
         '-DVAULT_DRIVE_MAX_SECTORS=262144', '-DVAULT_DRIVE_TEST', '-DVAULT_DRIVE_CACHE_BLOCKS=4',
+        '-DVAULT_DRIVE_PREFETCH_BLOCKS=4',
         '-I'+str(host/'crypto_mock'), '-Wno-deprecated-declarations', '-DVAULT_MOUNT_POINT="'+str(nopsram_root)+'"', str(host/'test_drive.c'),
         str(host/'support.c'), str(main/'vault_storage.c'), str(main/'vault_recovery.c'), str(main/'vault_config.c'),
         str(main/'vault_runtime.c'), str(main/'vault_msc.c'),

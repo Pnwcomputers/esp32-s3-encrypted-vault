@@ -593,8 +593,9 @@ esp_err_t vault_storage_upload_commit(const uint8_t *file_id) {
 
     vault_file_record_t previous = s_index_records[idx];
     memcpy(s_index_records[idx].file_id, file_id, VAULT_FILE_ID_SIZE);
-    strncpy(s_index_records[idx].filename, s_upload_filename, sizeof(s_index_records[idx].filename) - 1);
-    s_index_records[idx].filename[sizeof(s_index_records[idx].filename) - 1] = '\0';
+    size_t name_len = strnlen(s_upload_filename, sizeof(s_index_records[idx].filename) - 1);
+    memcpy(s_index_records[idx].filename, s_upload_filename, name_len);
+    s_index_records[idx].filename[name_len] = '\0';
     s_index_records[idx].file_size = s_upload_total_size;
     s_index_records[idx].modified_time = (uint64_t)time(NULL);
 

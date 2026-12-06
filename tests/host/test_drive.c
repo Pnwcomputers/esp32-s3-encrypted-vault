@@ -31,6 +31,9 @@ static void bg_check(uint32_t block,unsigned gen) {
 static void bg_put(uint32_t block,unsigned gen) {
     static uint8_t b[4096];bg_block(b,block,gen);assert(vault_drive_write((uint64_t)block*4096,b,4096)==ESP_OK);
 }
+/* Read-ahead runs here when the test calls vault_drive_prefetch_run(). */
+static unsigned pf_kicks;
+static void pf_kick(void) { pf_kicks++; }
 int main(void) {
     assert(initial_cluster_sectors(262144)==1);
     assert(initial_cluster_sectors(1048576)==8);
@@ -171,7 +174,7 @@ int main(void) {
     /* Write block: the host sees a write-protected medium, writes are refused
      * without reaching the cache, reads still work, and refusals are not
      * counted as device errors. */
-    char diag[640],diag_after[640];vault_msc_diagnostics(diag,sizeof(diag));
+    char diag[896],diag_after[896];vault_msc_diagnostics(diag,sizeof(diag));
     assert(vault_msc_connect(true)==ESP_OK && vault_msc_read_only());
     assert(!tud_msc_test_unit_ready_cb(0));assert(tud_msc_test_unit_ready_cb(0));
     assert(!tud_msc_is_writable_cb(0));
@@ -252,5 +255,57 @@ int main(void) {
     vault_drive_set_async(NULL);
     assert(vault_storage_drive_open(false)==ESP_OK && !exists(JOURNAL));
     for(uint32_t b=0;b<cap;b++)bg_check(base+600+b,4);
-    vault_storage_lock();puts("Encrypted SD drive checks passed (FAT32, block IO, recovery, authentication, MSC, lock/eject, background commits)");
+    vault_drive_close();
+    /* Read-ahead: a second sequential read starts it; the worker decrypts the
+     * following blocks and the host's next reads are served from them without
+     * touching the card. Writes, random access and closing stop it, and it
+     * never serves data older than a write. */
+    const uint32_t W=VAULT_DRIVE_PREFETCH_BLOCKS,ra=4000;
+    vault_drive_set_async(&bg_ops);vault_drive_set_prefetch(pf_kick);
+    assert(vault_storage_drive_open(false)==ESP_OK);
+    for(uint32_t b=0;b<W+20;b++)bg_put(ra+b,5);
+    assert(vault_drive_flush()==ESP_OK && !vault_drive_dirty());
+    bg_check(ra,5);assert(!s->pf_on && !s->pf);
+    unsigned kicks=pf_kicks;
+    bg_check(ra+1,5);assert(s->pf_on && s->pf_cap==W && s->pf_first==ra+2 && !s->pf_count && pf_kicks==kicks+1);
+    vault_drive_prefetch_run();assert(s->pf_count==W);
+    unsigned fetches=s_test_fetches,hits=s_stats.ahead_hits;
+    for(uint32_t b=2;b<2+W;b++)bg_check(ra+b,5);
+    assert(s_test_fetches==fetches && s_stats.ahead_hits==hits+W && s->pf_count==1);
+    /* Past the window: read directly, then the window restarts after it. */
+    bg_check(ra+2+W,5);assert(s->pf_on && s->pf_first==ra+3+W && !s->pf_count);
+    vault_drive_prefetch_run();assert(s->pf_count==W);
+    /* Partial reads inside the window, through the MSC callback size. */
+    uint8_t part[1536],whole[4096];bg_block(whole,ra+3+W,5);
+    assert(vault_drive_read((uint64_t)(ra+3+W)*4096+1000,part,sizeof(part))==ESP_OK && !memcmp(part,whole+1000,sizeof(part)));
+    assert(vault_drive_read((uint64_t)(ra+3+W)*4096+2536,part,sizeof(part))==ESP_OK && !memcmp(part,whole+2536,sizeof(part)));
+    assert(s->pf_on && s->pf_first==ra+3+W);
+    /* A write stops it; the written block is never served stale. */
+    bg_put(ra+5+W,6);assert(!s->pf_on && !s->pf_count);
+    kicks=pf_kicks;bg_check(ra+4+W,5);bg_check(ra+5+W,6);bg_check(ra+6+W,5);
+    assert(!s->pf_on && pf_kicks==kicks); /* not while the write cache holds data */
+    vault_drive_prefetch_run();assert(!s->pf_count);
+    assert(vault_drive_flush()==ESP_OK);
+    bg_check(ra+4+W,5);bg_check(ra+5+W,6);assert(s->pf_on && s->pf_first==ra+6+W);
+    vault_drive_prefetch_run();assert(s->pf_count);
+    bg_check(ra+6+W,5);bg_check(ra+3+W,5); /* backwards: direct read, window dropped */
+    assert(!s->pf_on);
+    /* A write queued after a kick: the worker finds nothing to do. */
+    bg_check(ra,5);bg_check(ra+1,5);assert(s->pf_on && !s->pf_count);
+    bg_put(ra+2,7);vault_drive_prefetch_run();assert(!s->pf_on && !s->pf_count);
+    bg_check(ra+2,7);bg_check(ra+3,5);
+    /* The window ends at the end of the volume. */
+    assert(vault_drive_flush()==ESP_OK);
+    uint32_t last=vault_drive_sector_count()/8-1;uint8_t tail[4096];
+    assert(vault_drive_read((uint64_t)(last-1)*4096,tail,4096)==ESP_OK && vault_drive_read((uint64_t)last*4096,tail,4096)==ESP_OK);
+    vault_drive_prefetch_run();assert(!s->pf_count);
+    vault_drive_stats_t ahead;vault_drive_get_stats(&ahead);
+    assert(ahead.ahead_cap==W && ahead.ahead_blocks>=2*W && ahead.ahead_hits>=W);
+    vault_drive_close();vault_drive_prefetch_run(); /* no drive: nothing to do */
+    vault_drive_set_prefetch(NULL);vault_drive_set_async(NULL);
+    /* Data written while read-ahead was in use survives a reopen. */
+    assert(vault_storage_drive_open(false)==ESP_OK);
+    bg_check(ra+2,7);bg_check(ra+5+W,6);for(uint32_t b=6;b<W+20;b++)if(b!=5+W)bg_check(ra+b,5);
+    vault_drive_close();
+    vault_storage_lock();puts("Encrypted SD drive checks passed (FAT32, block IO, recovery, authentication, MSC, lock/eject, background commits, read-ahead)");
 }
