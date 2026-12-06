@@ -51,6 +51,16 @@ static unsigned s_test_fetches; /* segment record reads, for read-ahead checks *
 #endif
 #endif
 #define FALLBACK_CACHE_BLOCKS 4U
+/* Decrypted blocks kept ahead of a sequential USB read. TinyUSB asks for the
+ * next chunk only after the previous one has gone out over USB, so without
+ * this the SD read and decryption never overlap the USB transfer. 0 disables. */
+#ifndef VAULT_DRIVE_PREFETCH_BLOCKS
+#ifdef CONFIG_VAULT_DRIVE_PREFETCH_BLOCKS
+#define VAULT_DRIVE_PREFETCH_BLOCKS ((uint32_t)CONFIG_VAULT_DRIVE_PREFETCH_BLOCKS)
+#else
+#define VAULT_DRIVE_PREFETCH_BLOCKS 32U
+#endif
+#endif
 static const char *TAG = "vault_drive";
 /* All persistent structures use the ESP32/little-endian layout, versioned by
  * their magic. Every block, allocation map and root is authenticated separately. */
@@ -107,6 +117,12 @@ static struct {
     bool ra_valid, last_valid;
     uint32_t ra_segment, ra_first, ra_count; /* staged records by position */
     vault_gcm_t *gcm;
+    /* Read-ahead window, guarded by the I/O lock: blocks pf_first ..
+     * pf_first+pf_count-1 are decrypted in pf (slot = block % pf_cap). It is
+     * only active while both write caches are empty; any write stops it. */
+    uint8_t *pf;uint32_t pf_cap;
+    bool pf_on,pf_off,pf_last_valid;
+    uint32_t pf_first,pf_count,pf_last;
 } *s;
 static const char *s_last_error="none";
 const char *vault_drive_last_error(void) { return s_last_error; }
@@ -121,7 +137,9 @@ static const vault_drive_async_t *s_async;
 void vault_drive_set_async(const vault_drive_async_t *ops) { s_async=ops; }
 static void io_lock(void) { if(s_async)s_async->lock(); }
 static void io_unlock(void) { if(s_async)s_async->unlock(); }
-static struct { uint64_t commit_us,encrypt_us,journal_us,apply_us,wait_us;uint32_t commits,blocks,last_ms,max_ms,waits; } s_stats;
+static void (*s_prefetch_kick)(void);
+void vault_drive_set_prefetch(void (*kick)(void)) { s_prefetch_kick=kick; }
+static struct { uint64_t commit_us,encrypt_us,journal_us,apply_us,wait_us;uint32_t commits,blocks,last_ms,max_ms,waits,ahead_hits,ahead_blocks; } s_stats;
 static uint32_t ms(uint64_t us) { return (uint32_t)(us/1000); }
 static bool bit(const uint8_t *p,uint32_t i) { return (p[i/8]>>(i%8))&1; }
 static void setbit(uint8_t *p,uint32_t i) { p[i/8]|=1U<<(i%8); }
@@ -158,6 +176,7 @@ static void drop(void) {
         release(s->batch,batch_bytes(s->cap));free(s->dirty_block);free(s->order);
         release(s->commit_plain,(size_t)s->cap*BLOCK_BYTES);free(s->commit_block);free(s->commit_order);
         release(s->stage,s->stage_size);vault_gcm_destroy(s->gcm);
+        release(s->pf,(size_t)s->pf_cap*BLOCK_BYTES);
         vault_secure_zero(s,sizeof(*s));free(s);s=NULL;
         s_commit_state=COMMIT_IDLE;
         io_unlock();
@@ -452,6 +471,18 @@ static void *big_calloc(size_t n) {
     return calloc(1,n);
 #endif
 }
+/* Read-ahead is optional: on a board without PSRAM it only takes internal
+ * RAM while plenty is left for Wi-Fi, Bluetooth and the USB stack. */
+#define PREFETCH_INTERNAL_RESERVE (48U * 1024U)
+static void *prefetch_alloc(size_t n) {
+#if defined(ESP_PLATFORM) && !defined(CONFIG_SPIRAM)
+    if(heap_caps_get_free_size(MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT)<n+PREFETCH_INTERNAL_RESERVE) {
+        ESP_LOGW(TAG,"Not enough internal RAM for USB read-ahead; reads stay synchronous");
+        return NULL;
+    }
+#endif
+    return big_calloc(n);
+}
 static uint8_t *stage_alloc(size_t *size) {
 #ifdef ESP_PLATFORM
     for(size_t n=VAULT_DRIVE_STAGE_BYTES;n>=MIN_STAGE_BYTES;n/=2) {
@@ -644,6 +675,57 @@ static esp_err_t load_plain(uint32_t block) {
     if(err==ESP_OK) { s_cache_block=block;s_cached=true; }
     return err;
 }
+/* ---- Read-ahead (I/O lock held in all helpers) ---- */
+static void pf_stop(void) { s->pf_on=false;s->pf_count=0; }
+static uint8_t *pf_slot(uint32_t block) { return s->pf+(size_t)(block%s->pf_cap)*BLOCK_BYTES; }
+/* The decrypted block, if it is in the window; earlier blocks are released
+ * for the worker to refill. The block itself stays for partial reads. */
+static const uint8_t *pf_take(uint32_t block) {
+    if(!s->pf_on || block<s->pf_first || block-s->pf_first>=s->pf_count)return NULL;
+    s->pf_count-=block-s->pf_first;s->pf_first=block;
+    s_stats.ahead_hits++;
+    return pf_slot(block);
+}
+/* After the host read block: follow a sequential stream, start one, or stop
+ * on random access. True if the worker has blocks to fill. */
+static bool pf_follow(uint32_t block) {
+    bool sequential=s->pf_last_valid && block==s->pf_last+1;
+    s->pf_last=block;s->pf_last_valid=true;
+    if(!s_prefetch_kick || !s_async || s->pf_off)return false;
+    if(s->pf_on) {
+        if(block>=s->pf_first && block-s->pf_first<s->pf_count) { /* served from the window */ }
+        else if(block+1==s->pf_first) { /* the same block again */ }
+        else if(block>=s->pf_first && block-s->pf_first<s->pf_cap) { s->pf_first=block+1;s->pf_count=0; }
+        else pf_stop();
+    } else if(sequential && !s->dirty_count && !s->commit_count) {
+        if(!s->pf) {
+            s->pf_cap=VAULT_DRIVE_PREFETCH_BLOCKS;
+            s->pf=s->pf_cap?prefetch_alloc((size_t)s->pf_cap*BLOCK_BYTES):NULL;
+            if(!s->pf) { s->pf_cap=0;s->pf_off=true;return false; } /* reads stay synchronous */
+        }
+        s->pf_on=true;s->pf_first=block+1;s->pf_count=0;
+    }
+    return s->pf_on && s->pf_count<s->pf_cap;
+}
+void vault_drive_prefetch_run(void) {
+    for(bool more=true;more;) {
+        io_lock();
+        more=false;
+        if(s && s_ready && s->pf_on && s->pf_count<s->pf_cap && !s->dirty_count && !s->commit_count) {
+            uint32_t block=s->pf_first+s->pf_count;
+            if((uint64_t)block<(uint64_t)s->root.sectors/8 && load_block(block,pf_slot(block))==ESP_OK) {
+                s->pf_count++;s_stats.ahead_blocks++;more=s->pf_count<s->pf_cap;
+            } else if((uint64_t)block<(uint64_t)s->root.sectors/8) pf_stop(); /* the host's own read reports it */
+        }
+        io_unlock();
+    }
+}
+/* Writes make read-ahead stale; only the gate holder starts it, so an
+ * unlocked check of pf_on is enough to skip the lock. */
+static void pf_cancel(void) {
+    if(!s->pf_on)return;
+    io_lock();pf_stop();io_unlock();
+}
 /* Commits a set of cached blocks: encrypt records and updated maps, write one
  * durable batch journal, then apply it. The caller holds the I/O lock, and
  * keeps the set's contents until this returns; the set is left unchanged
@@ -791,6 +873,7 @@ static esp_err_t transfer(uint64_t offset,void *data,size_t size,bool write) {
         s_last_error = "cache_alloc";
         return ESP_ERR_NO_MEM;
     }
+    if(write && size)pf_cancel();
     uint8_t *p=data;
     while(size) {
         uint32_t block=offset/BLOCK_BYTES;size_t within=offset%BLOCK_BYTES,n=BLOCK_BYTES-within;if(n>size)n=size;
@@ -823,11 +906,15 @@ static esp_err_t transfer(uint64_t offset,void *data,size_t size,bool write) {
         else if(older) memcpy(p,older+within,n);
         else {
             io_lock();
-            esp_err_t err;
-            if(n==BLOCK_BYTES) err=load_block(block,p); /* whole block: decrypt straight into the host buffer */
+            esp_err_t err=ESP_OK;
+            const uint8_t *ahead=pf_take(block);
+            if(ahead) memcpy(p,ahead+within,n);
+            else if(n==BLOCK_BYTES) err=load_block(block,p); /* whole block: decrypt straight into the host buffer */
             else if((err=load_plain(block))==ESP_OK) memcpy(p,s->plain+within,n);
+            bool kick=err==ESP_OK && pf_follow(block);
             io_unlock();
             if(err!=ESP_OK) { vault_drive_close();return ESP_FAIL; }
+            if(kick)s_prefetch_kick();
         }
         offset+=n;p+=n;size-=n;
     }
@@ -843,8 +930,9 @@ void vault_drive_get_stats(vault_drive_stats_t *out) {
     out->journal_ms=ms(s_stats.journal_us);out->apply_ms=ms(s_stats.apply_us);
     out->last_commit_ms=s_stats.last_ms;out->max_commit_ms=s_stats.max_ms;
     out->waits=s_stats.waits;out->wait_ms=ms(s_stats.wait_us);
+    out->ahead_hits=s_stats.ahead_hits;out->ahead_blocks=s_stats.ahead_blocks;
     if(!s || !(s_ready||s_creating))return;
-    out->cache_blocks=s->cap;out->background=background();
+    out->cache_blocks=s->cap;out->background=background();out->ahead_cap=s->pf_cap;
     out->cluster_bytes=(uint32_t)s->root.cluster_sectors*512;out->fat_kib=s->root.fat_sectors/2;
     out->aligned=s->root.fat_sectors%4==0;
     uint32_t segs=(uint32_t)((s->root.sectors/8+SEGMENT_BLOCKS-1)/SEGMENT_BLOCKS);

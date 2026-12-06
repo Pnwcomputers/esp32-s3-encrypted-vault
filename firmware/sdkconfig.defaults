@@ -18,6 +18,14 @@ CONFIG_MBEDTLS_GCM_C=y
 # (no hardware GCM), as do FatFs and the PBKDF2 loop, so drive transfers and
 # unlocking are partly CPU-bound.
 CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_240=y
+# Optimize for speed. The ESP-IDF default (-Og) is a debug build: the software
+# GHASH half of AES-GCM, FatFs and the copy loops on every USB transfer run
+# noticeably slower with it. Assertions stay enabled.
+CONFIG_COMPILER_OPTIMIZATION_PERF=y
+# Code runs from flash through the instruction cache. Quad I/O halves the
+# time of every cache miss compared with the DIO default; both boards'
+# 16 MB flash chips support it, and the bootloader sets the chip's QE bit.
+CONFIG_ESPTOOLPY_FLASHMODE_QIO=y
 
 CONFIG_TINYUSB_CDC_RX_BUFSIZE=1024
 CONFIG_TINYUSB_CDC_TX_BUFSIZE=1024

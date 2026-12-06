@@ -35,7 +35,7 @@ size_t vault_msc_diagnostics(char *out,size_t size) {
     int n=snprintf(out,size,"ready=%u ro=%u reads=%lu writes=%lu errors=%lu error_lba=%lu error_bytes=%lu error=%d max_ms=%lu stage=%s"
         " rd_kib=%lu rd_ms=%lu wr_kib=%lu wr_ms=%lu commits=%lu commit_kib=%lu commit_ms=%lu encrypt_ms=%lu journal_ms=%lu"
         " apply_ms=%lu last_commit_ms=%lu max_commit_ms=%lu waits=%lu wait_ms=%lu cache_kib=%lu background=%u"
-        " cluster=%lu fat_kib=%lu aligned=%u segments=%lu",
+        " cluster=%lu fat_kib=%lu aligned=%u segments=%lu ahead_kib=%lu ahead_decrypted=%lu ahead_hits=%lu",
         vault_drive_ready(),vault_drive_read_only(),(unsigned long)s_reads,(unsigned long)s_writes,(unsigned long)s_errors,
         (unsigned long)s_error_lba,(unsigned long)s_error_size,s_error_code,
         (unsigned long)s_max_ms,vault_drive_last_error(),
@@ -45,7 +45,8 @@ size_t vault_msc_diagnostics(char *out,size_t size) {
         (unsigned long)st.encrypt_ms,(unsigned long)st.journal_ms,(unsigned long)st.apply_ms,
         (unsigned long)st.last_commit_ms,(unsigned long)st.max_commit_ms,(unsigned long)st.waits,(unsigned long)st.wait_ms,
         (unsigned long)st.cache_blocks*4,st.background,(unsigned long)st.cluster_bytes,(unsigned long)st.fat_kib,
-        st.aligned,(unsigned long)st.segments);
+        st.aligned,(unsigned long)st.segments,(unsigned long)st.ahead_cap*4,(unsigned long)st.ahead_blocks,
+        (unsigned long)st.ahead_hits);
     return n<0?0:(size_t)n<size?(size_t)n:size-1;
 }
 #ifdef ESP_PLATFORM
@@ -59,6 +60,14 @@ static void io_unlock(void) { xSemaphoreGive(s_io); }
 static void commit_kick(void) { xTaskNotifyGive(s_committer); }
 static void commit_wait(void) { xSemaphoreTake(s_done,portMAX_DELAY); }
 static const vault_drive_async_t s_async_ops={io_lock,io_unlock,commit_kick,commit_wait};
+static TaskHandle_t s_prefetcher;
+static void prefetch_kick(void) { xTaskNotifyGive(s_prefetcher); }
+static void prefetch_task(void *arg) {
+    for(;;) {
+        ulTaskNotifyTake(pdTRUE,portMAX_DELAY);
+        vault_drive_prefetch_run();
+    }
+}
 static void commit_task(void *arg) {
     for(;;) {
         ulTaskNotifyTake(pdTRUE,portMAX_DELAY);
@@ -73,6 +82,13 @@ static void start_committer(void) {
     if(!s_io || !s_done) return;
     if(xTaskCreate(commit_task,"usb_drive_commit",6144,NULL,4,&s_committer)!=pdPASS) { s_committer=NULL;return; }
     vault_drive_set_async(&s_async_ops);
+#if !defined(CONFIG_VAULT_DRIVE_PREFETCH_BLOCKS) || CONFIG_VAULT_DRIVE_PREFETCH_BLOCKS > 0
+    /* Same priority as the committer, below the TinyUSB task, so a host
+     * callback waiting for the I/O lock gets it as soon as one block is done. */
+    if(xTaskCreate(prefetch_task,"usb_drive_ahead",4096,NULL,4,&s_prefetcher)==pdPASS)
+        vault_drive_set_prefetch(prefetch_kick);
+    else s_prefetcher=NULL; /* reads stay synchronous */
+#endif
 }
 #endif
 static esp_err_t flush_drive(void) {

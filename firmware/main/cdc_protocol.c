@@ -392,7 +392,7 @@ static void handle_lock(uint32_t req_id) {
 static void dispatch_frame(const protocol_header_t *hdr, const uint8_t *payload) {
     if(hdr->command==CMD_GET_USB_DIAGNOSTICS) {
         if(hdr->payload_len) { send_status_response(hdr->command,hdr->request_id,STATUS_ERR_INVALID_ARG);return; }
-        static char diagnostic[640];
+        static char diagnostic[896];
         size_t n=vault_msc_diagnostics(diagnostic+1,sizeof(diagnostic)-1);
         diagnostic[0]=STATUS_OK;
         send_response(hdr->command,hdr->request_id,(uint8_t*)diagnostic,n+1);

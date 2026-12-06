@@ -8,6 +8,26 @@ Dated sections before 1.0.0 record development history before the first release.
 
 ## [Unreleased]
 
+### Firmware: faster USB drive reads and a speed-optimized build
+- **USB read-ahead.** TinyUSB asks for the next 8 KiB of a READ only after
+  the previous chunk has gone out over USB, so the SD read and decryption of
+  every chunk used to leave USB idle in between. A sequential read now starts a
+  `usb_drive_ahead` task that decrypts the following blocks into a window
+  (128 KiB in PSRAM on the Waveshare board, 16 KiB on the T-Dongle-S3,
+  `CONFIG_VAULT_DRIVE_PREFETCH_BLOCKS`) while the host is still receiving;
+  the next callback only copies. Random access and any write stop it, and it
+  runs only while both write caches are empty, so it never serves data older
+  than a write. USB diagnostics add `ahead_kib`, `ahead_decrypted` and
+  `ahead_hits`.
+- **Speed-optimized build.** `-O2` replaces ESP-IDF's debug `-Og` default
+  (software GHASH, FatFs and the per-transfer copy loops all run in it), and
+  flash runs in QIO instead of DIO. Both boards end up with about 5 KB more
+  free internal RAM than before. Delete an old `firmware/sdkconfig` to pick
+  these up.
+- `-O2` exposed a `strncpy` truncation warning (an error under `-Werror`) in
+  the upload catalog update; it now copies the bounded name explicitly.
+- On-card format is unchanged.
+
 ### Docs: README brought up to date
 - How to get flashable firmware for each board: the per-board CI download
   from the newest `main` build (Waveshare and T-Dongle-S3), or a release
