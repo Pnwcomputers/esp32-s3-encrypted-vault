@@ -17,7 +17,8 @@ args = parser.parse_args()
 root = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(root))
 sys.path.insert(0, str(root/'tests'))
-for name in ('test_protocol', 'test_vault_client', 'test_protocol_extended', 'test_client_integrity'):
+for name in ('test_protocol', 'test_vault_client', 'test_protocol_extended',
+             'test_client_integrity', 'test_usb_diagnostics'):
     spec = importlib.util.spec_from_file_location(name, root/'tests'/f'{name}.py')
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)

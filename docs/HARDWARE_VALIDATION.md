@@ -39,3 +39,15 @@ Use a provisioned test card with a disposable USB image. Build with the fresh
    measurements in [USB drive performance](USB_DRIVE.md#compare-on-the-board).
 
 See the [certification and tamper-resistance roadmap](CERTIFICATION_AND_TAMPER_RESISTANCE.md) for production design and evaluation criteria.
+
+
+## USB diagnostics evidence to attach
+
+For each mount/copy/eject trial, capture [USB diagnostics JSON Lines](USB_DRIVE.md#usb-diagnostics-capture)
+to a file on the **host**, not the vault. Record the board model/revision,
+firmware commit, host OS, card model, USB path, data volume and copy/eject
+timings separately. Inspect logs for potentially identifying details. Separate
+clean runs from interrupted captures and repeat with a disposable test dataset.
+A readable diagnostic file proves only that the CDC requests returned;
+successful eject, power-cycle persistence and verified file hashes remain
+separate on-device checks.
