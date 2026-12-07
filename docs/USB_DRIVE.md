@@ -152,6 +152,8 @@ investigating mount stalls. Flush messages report elapsed time and result;
 they do not include time waiting for the runtime gate. These messages contain
 no file contents or keys.
 
+### USB diagnostics capture
+
 The CDC command `02 GET_USB_DIAGNOSTICS` also returns transfer/error counters,
 the first failing transfer's LBA, size and result, maximum transfer time, and
 the retained storage failure stage (`map_io`, `map_auth`, `data_io`,
@@ -163,6 +165,32 @@ resetting when possible:
 ```sh
 python tools/usb_diagnostics.py --port COM14 --seconds 60
 ```
+
+For a benchmark or issue report, redirect versioned JSON Lines to a **new** file
+(install [pySerial](https://pyserial.readthedocs.io/en/stable/pyserial_api.html)
+in your Python environment first if it is missing):
+
+```sh
+python tools/usb_diagnostics.py --port COM14 --seconds 60 --interval 1 --format jsonl > vault-usb-run-01.jsonl
+```
+
+Each record contains the schema ID `vault.usb_diagnostics.v1`, UTC timestamp,
+sample number, host monotonic elapsed milliseconds, and typed device metrics.
+The tool does not unlock, mount, write, or request file listings. Both formats
+omit block addresses, serial-port names and raw firmware text; unknown metrics
+are ignored and future stage names become `unknown`. These are not anonymous
+logs: counters and timestamps still reveal when and how much the device was
+used. Review the report before sharing it and use only expendable test files.
+
+A failed request exits nonzero, leaves completed records readable, and prints
+the reason and next step to stderr instead of mixing them into the capture.
+A response timeout may reflect a busy device or wrong CDC port, not a diagnosis
+of SD failure. No request is retried. Let an active copy finish before retrying
+manually; verify the data-capable cable, firmware and CDC device if it persists.
+Record wall-clock copy and safe-eject times separately. For throughput use
+metric deltas between samples in the same boot, not accumulated totals from
+different boots; discard the comparison if counters decreased or the elapsed
+device time delta is zero.
 
 For speed work, run it for the length of a large copy. `rd_kib`/`rd_ms` and
 `wr_kib`/`wr_ms` give device-side throughput (KiB divided by seconds). `waits`

@@ -310,7 +310,7 @@ esp32-s3-encrypted-vault/
 
 ### 🧱 Reliability
 
-- **⚡ USB write throughput**; Writes are now cached and committed in batches (previously ~13 KB/s, one journaled block at a time). Still to do: measure on hardware, and make the cache size/idle-commit delay configurable.
+- **⚡ USB write throughput**; Writes are now cached and committed in batches (previously ~13 KB/s, one journaled block at a time). The [read-only USB diagnostics capture](docs/USB_DRIVE.md#usb-diagnostics-capture) records versioned JSON Lines for repeatable tests. Still to do: measure on hardware, and make the cache size/idle-commit delay configurable.
 - **🧯 Power-loss hardening**; Move beyond backup-rename recovery toward a true transactional/journaled guarantee across arbitrary SD power loss, with stress tests around catalog, credential and volume-root replacement.
 - **🔁 In-web volume recovery**; A deliberate "reset/recreate USB volume" action so a stale or undecryptable header can never dead-end the drive without pulling the card.
 - **📏 Capacity reclaim/resize**; Grow or reclaim USB-drive capacity after deleting legacy files (currently fixed at creation time).
