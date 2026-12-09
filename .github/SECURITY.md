@@ -23,7 +23,7 @@ Fixes land on `main` and in the next 1.0.x release.
 **Please don't open a public issue.** Instead, use either:
 
 - GitHub's private reporting: **Security → Report a vulnerability** on this repository
-- Email: **[support@pnwcomputers.com](mailto:support@pnwcomputers.com)**
+- Email: **[pnwcomputers@pm.me](mailto:pnwcomputers@pm.me)**
 
 Please include:
 

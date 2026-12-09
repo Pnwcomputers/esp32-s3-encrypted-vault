@@ -92,12 +92,12 @@ test(storage): add truncated-catalog regression
 
 ## 🛡️ Security Issues
 
-**Do not open a public issue for vulnerabilities.** Follow the [security policy](SECURITY.md): report privately via GitHub's **Report a vulnerability** button or email **[support@pnwcomputers.com](mailto:support@pnwcomputers.com)**, and allow reasonable time for a fix before disclosure.
+**Do not open a public issue for vulnerabilities.** Follow the [security policy](SECURITY.md): report privately via GitHub's **Report a vulnerability** button or email **[pnwcomputers@pm.me](mailto:pnwcomputers@pm.me)**, and allow reasonable time for a fix before disclosure.
 
 ## 📞 Getting Help
 
 - Check existing issues and the [`docs/`](../docs/) folder
 - Open a GitHub issue or discussion
-- Email **[support@pnwcomputers.com](mailto:support@pnwcomputers.com)**
+- Email **[pnwcomputers@pm.me](mailto:pnwcomputers@pm.me)**
 
 Thank you for helping make this project better and safer! 🙏

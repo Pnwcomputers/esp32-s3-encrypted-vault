@@ -4,5 +4,5 @@ contact_links:
     url: https://github.com/Pnwcomputers/esp32-s3-encrypted-drive/security/policy
     about: Please report vulnerabilities privately; don't open a public issue.
   - name: General support
-    url: mailto:support@pnwcomputers.com
+    url: mailto:pnwcomputers@pm.me
     about: Questions that aren't bugs or feature requests.

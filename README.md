@@ -353,7 +353,7 @@ The software is provided "as is", without warranty. It is a development build: d
 - 📖 **Documentation**: this README and the [`docs/`](docs/) folder
 - 🐛 **Bug Reports**: open an issue on GitHub
 - 💡 **Feature Requests**: open an issue with a `[FEATURE]` tag
-- 💬 **General Support**: [support@pnwcomputers.com](mailto:support@pnwcomputers.com)
+- 💬 **General Support**: [pnwcomputers@pm.me](mailto:pnwcomputers@pm.me)
 
 ---
 
