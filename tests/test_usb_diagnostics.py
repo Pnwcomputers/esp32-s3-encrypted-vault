@@ -72,6 +72,21 @@ def test_field_order_types_and_redaction():
     assert diag.parse_diagnostics(PAYLOAD + b' stage=map_io')['stage'] == 'map_io'
 
 
+def test_every_firmware_field_is_kept_or_deliberately_dropped():
+    """The firmware's diagnostics format string and the allowlist stay in step."""
+    import re
+    from pathlib import Path
+    source = (Path(__file__).resolve().parents[1] / 'firmware' / 'main' / 'vault_msc.c').read_text()
+    fmt = source.split('snprintf(out,size,', 1)[1].split('vault_drive_ready(),', 1)[0]
+    names = re.findall(r'([a-z][a-z0-9_]*)=%', fmt)
+    assert 'segments' in names and 'ahead_hits' in names
+    known = diag.BOOLEAN_FIELDS | diag.COUNTER_FIELDS | {'stage', 'error'}
+    dropped = {'error_lba'}  # a host LBA hints at file layout; never captured
+    assert set(names) - known == dropped
+    fields = diag.parse_diagnostics(PAYLOAD + b' ahead_kib=128 ahead_decrypted=900 ahead_hits=870')
+    assert (fields['ahead_kib'], fields['ahead_decrypted'], fields['ahead_hits']) == (128, 900, 870)
+
+
 def test_malformed_data_stays_out_of_errors():
     for data, fragment in [
         (b'', 'Empty response'),

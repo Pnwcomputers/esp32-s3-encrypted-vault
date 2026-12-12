@@ -24,7 +24,8 @@ Dated sections before 1.0.0 record development history before the first release.
   the next callback only copies. Random access and any write stop it, and it
   runs only while both write caches are empty, so it never serves data older
   than a write. USB diagnostics add `ahead_kib`, `ahead_decrypted` and
-  `ahead_hits`.
+  `ahead_hits`, and `tools/usb_diagnostics.py` captures them. A test now
+  fails if the firmware reports a field the tool would silently drop.
 - **Speed-optimized build.** `-O2` replaces ESP-IDF's debug `-Og` default
   (software GHASH, FatFs and the per-transfer copy loops all run in it), and
   flash runs in QIO instead of DIO. Both boards end up with about 5 KB more
