@@ -126,6 +126,7 @@ static struct {
 } *s;
 static const char *s_last_error="none";
 const char *vault_drive_last_error(void) { return s_last_error; }
+void vault_drive_note_error(const char *stage) { s_last_error=stage; }
 static bool s_ready,s_creating,s_cached,s_map_cached,s_read_only;
 static uint32_t s_cache_block,s_map_segment;
 /* Background commit state. The committer only moves PENDING to OK/FAILED,
@@ -545,7 +546,9 @@ static bool allocate_write_cache(bool recovery) {
 }
 
 esp_err_t vault_drive_open(const uint8_t key[32],bool create) {
-    if(!key || s || (create && vault_drive_exists())) return ESP_ERR_INVALID_STATE;
+    /* Each step names itself in s_last_error first, so a failed open shows in
+     * the USB diagnostics where it stopped; success clears it. */
+    if(!key || s || (create && vault_drive_exists())) { s_last_error="open_state";return ESP_ERR_INVALID_STATE; }
     /* The small working set prefers the 8 MB PSRAM so it does not fail under
      * internal-RAM pressure; only the SD staging buffer must be internal. */
 #ifdef ESP_PLATFORM
@@ -557,15 +560,19 @@ esp_err_t vault_drive_open(const uint8_t key[32],bool create) {
     s=calloc(1,sizeof(*s));
 #endif
     if(!s) {
+        s_last_error="open_alloc_state";
         return ESP_ERR_NO_MEM;
     }
     s->reader=-1;
     s->stage=stage_alloc(&s->stage_size);
+    if(!s->stage) { s_last_error="open_alloc_stage";drop();return ESP_ERR_NO_MEM; }
     s->gcm=vault_gcm_create(key);
-    if(!s->stage || !s->gcm) { drop();return ESP_ERR_NO_MEM; }
+    if(!s->gcm) { s_last_error="open_alloc_gcm";drop();return ESP_ERR_NO_MEM; }
     if(create) {
         uint64_t total,free_bytes;
+        s_last_error="create_fat_info";
         if(esp_vfs_fat_info(VAULT_MOUNT_POINT,&total,&free_bytes)!=ESP_OK)goto fail;
+        s_last_error="create_too_small";
         /* 2% reserve covers per-segment maps, filesystem cluster rounding,
          * journal/root backups and room for the legacy file area. */
         uint64_t sectors=free_bytes/100*98/sizeof(record_t)*8;
@@ -582,18 +589,28 @@ esp_err_t vault_drive_open(const uint8_t key[32],bool create) {
          * encrypted blocks instead of straddling two. */
         s->root.fat_sectors=(s->root.fat_sectors+3)&~3U;
         memcpy(s->root_record.magic,"VLTDSK2",8);vault_crypto_random(s->root_record.uuid,16);
+        s_last_error="create_root_invalid";
         if(!valid_root())goto fail;
+        s_last_error="none";
         s_creating=true;return ESP_OK;
     }
     if (exists(JOURNAL)) {
-        if (!allocate_write_cache(true)) { drop(); return ESP_ERR_NO_MEM; }
+        if (!allocate_write_cache(true)) { s_last_error="open_alloc_journal_cache";drop(); return ESP_ERR_NO_MEM; }
+        s_last_error="open_journal_replay"; /* replay may set a more specific reason */
         if (!replay_journal()) goto fail;
     }
     if(!exists(ROOT))rename(ROOT ".bak",ROOT);
     rd_t r;
+    s_last_error="open_root_missing";
     if(!rd_begin(&r,ROOT))goto fail;
+    s_last_error="open_root_read";
     bool ok=rd_end(&r,rd_get(&r,&s->root_record,sizeof(s->root_record)));
-    if(!ok || crypt_root(false)!=ESP_OK || !valid_root())goto fail;
+    if(!ok)goto fail;
+    s_last_error="open_root_auth";
+    if(crypt_root(false)!=ESP_OK)goto fail;
+    s_last_error="open_root_invalid";
+    if(!valid_root())goto fail;
+    s_last_error="none";
     s_ready=true;
     memset(&s_stats,0,sizeof(s_stats));
     vault_drive_stats_t st;vault_drive_get_stats(&st);
@@ -607,7 +624,8 @@ fail:
 }
 esp_err_t vault_drive_create_step(void) {
     if(!s_creating || !s)return ESP_ERR_INVALID_STATE;
-    if(crypt_root(true)!=ESP_OK || !save_root()) { drop();return ESP_FAIL; }
+    if(crypt_root(true)!=ESP_OK) { s_last_error="create_root_encrypt";drop();return ESP_FAIL; }
+    if(!save_root()) { s_last_error="create_root_save";drop();return ESP_FAIL; }
     s_creating=false;s_ready=true;return ESP_OK;
 }
 /* One read-only descriptor stays open on the current segment so FatFs keeps

@@ -25,6 +25,13 @@ COUNTER_FIELDS = frozenset((
 ERROR_STAGES = frozenset((
     'none', 'map_io', 'map_auth', 'data_io', 'data_auth', 'flush',
     'cache_full_flush', 'background_flush', 'cache_alloc', 'journal_too_large',
+    # Why enabling or opening the drive was refused.
+    'connect_usb_disabled', 'connect_locked', 'connect_creating', 'connect_flush_task',
+    'connect_create_task', 'storage_not_mounted', 'storage_locked', 'storage_transfer_active',
+    'open_state', 'open_alloc_state', 'open_alloc_stage', 'open_alloc_gcm',
+    'open_alloc_journal_cache', 'open_journal_replay', 'open_root_missing', 'open_root_read',
+    'open_root_auth', 'open_root_invalid', 'create_fat_info', 'create_too_small',
+    'create_root_invalid', 'create_root_encrypt', 'create_root_save',
 ))
 REQUIRED_FIELDS = frozenset(('ready', 'ro', 'reads', 'writes', 'errors'))
 FIELD_NAME = re.compile(r'[a-z][a-z0-9_]{0,39}')

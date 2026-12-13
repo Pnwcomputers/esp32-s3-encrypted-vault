@@ -8,6 +8,7 @@
 #include "freertos/semphr.h"
 #include "esp_timer.h"
 #include "esp_log.h"
+#include "esp_heap_caps.h"
 #include "tusb.h"
 #include <string.h>
 #include <stdio.h>
@@ -35,7 +36,7 @@ size_t vault_msc_diagnostics(char *out,size_t size) {
     int n=snprintf(out,size,"ready=%u ro=%u reads=%lu writes=%lu errors=%lu error_lba=%lu error_bytes=%lu error=%d max_ms=%lu stage=%s"
         " rd_kib=%lu rd_ms=%lu wr_kib=%lu wr_ms=%lu commits=%lu commit_kib=%lu commit_ms=%lu encrypt_ms=%lu journal_ms=%lu"
         " apply_ms=%lu last_commit_ms=%lu max_commit_ms=%lu waits=%lu wait_ms=%lu cache_kib=%lu background=%u"
-        " cluster=%lu fat_kib=%lu aligned=%u segments=%lu ahead_kib=%lu ahead_decrypted=%lu ahead_hits=%lu",
+        " cluster=%lu fat_kib=%lu aligned=%u segments=%lu ahead_kib=%lu ahead_decrypted=%lu ahead_hits=%lu heap_int=%lu heap_int_max=%lu heap_psram=%lu",
         vault_drive_ready(),vault_drive_read_only(),(unsigned long)s_reads,(unsigned long)s_writes,(unsigned long)s_errors,
         (unsigned long)s_error_lba,(unsigned long)s_error_size,s_error_code,
         (unsigned long)s_max_ms,vault_drive_last_error(),
@@ -46,7 +47,10 @@ size_t vault_msc_diagnostics(char *out,size_t size) {
         (unsigned long)st.last_commit_ms,(unsigned long)st.max_commit_ms,(unsigned long)st.waits,(unsigned long)st.wait_ms,
         (unsigned long)st.cache_blocks*4,st.background,(unsigned long)st.cluster_bytes,(unsigned long)st.fat_kib,
         st.aligned,(unsigned long)st.segments,(unsigned long)st.ahead_cap*4,(unsigned long)st.ahead_blocks,
-        (unsigned long)st.ahead_hits);
+        (unsigned long)st.ahead_hits,
+        (unsigned long)heap_caps_get_free_size(MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT),
+        (unsigned long)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT),
+        (unsigned long)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
     return n<0?0:(size_t)n<size?(size_t)n:size-1;
 }
 #ifdef ESP_PLATFORM
@@ -133,9 +137,11 @@ static void flush_task(void *arg) {
 /* The drive is exported only from here (web "Enable SD card drive"), never
  * implicitly on unlock. */
 esp_err_t vault_msc_connect(bool read_only) {
-    if(!enabled() || !vault_storage_is_unlocked() || s_worker) return ESP_ERR_INVALID_STATE;
+    if(!enabled()) { vault_drive_note_error("connect_usb_disabled");return ESP_ERR_INVALID_STATE; }
+    if(!vault_storage_is_unlocked()) { vault_drive_note_error("connect_locked");return ESP_ERR_INVALID_STATE; }
+    if(s_worker) { vault_drive_note_error("connect_creating");return ESP_ERR_INVALID_STATE; }
     if(!s_flusher) s_flusher=xTaskCreate(flush_task,"usb_drive_flush",4096,NULL,4,NULL)==pdPASS;
-    if(!s_flusher) return ESP_ERR_NO_MEM;
+    if(!s_flusher) { vault_drive_note_error("connect_flush_task");return ESP_ERR_NO_MEM; }
 #ifdef ESP_PLATFORM
     start_committer();
 #endif
@@ -152,7 +158,7 @@ esp_err_t vault_msc_connect(bool read_only) {
     if(create) {
         s_worker=true;
         if(xTaskCreate(create_task,"usb_drive_create",4096,NULL,4,NULL)!=pdPASS) {
-            s_worker=false;vault_drive_close();return ESP_ERR_NO_MEM;
+            s_worker=false;vault_drive_close();vault_drive_note_error("connect_create_task");return ESP_ERR_NO_MEM;
         }
     } else s_changed=true;
     s_reload_allowed = true;

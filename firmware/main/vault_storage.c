@@ -389,7 +389,9 @@ void vault_storage_lock(void) {
 }
 
 esp_err_t vault_storage_drive_open(bool create) {
-    if(!s_ready || !s_vault_unlocked || s_upload_active || s_download_active) return ESP_ERR_INVALID_STATE;
+    if(!s_ready) { vault_drive_note_error("storage_not_mounted");return ESP_ERR_INVALID_STATE; }
+    if(!s_vault_unlocked) { vault_drive_note_error("storage_locked");return ESP_ERR_INVALID_STATE; }
+    if(s_upload_active || s_download_active) { vault_drive_note_error("storage_transfer_active");return ESP_ERR_INVALID_STATE; }
     return vault_drive_open(s_vault_dek,create);
 }
 

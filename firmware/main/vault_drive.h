@@ -13,6 +13,9 @@ esp_err_t vault_drive_flush(void);
 bool vault_drive_dirty(void);
 /* Last storage failure stage, retained across close for troubleshooting. */
 const char *vault_drive_last_error(void);
+/* Records why a drive open was refused before vault_drive_open ran.
+ * stage must be a string literal. */
+void vault_drive_note_error(const char *stage);
 void vault_drive_close(void);
 bool vault_drive_ready(void);
 bool vault_drive_creating(void);
