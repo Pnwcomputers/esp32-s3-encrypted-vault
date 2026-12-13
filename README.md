@@ -27,7 +27,7 @@ Development firmware for the [**Waveshare ESP32-S3-LCD-1.47**](https://a.co/d/0b
 
 > ⚠️ **This is a development build for disposable test data.** The ESP-IDF 5.5.5 target build is clean, the host regression suite passes, and the encrypted USB drive has been verified creating, mounting (FAT32), reading and writing on real Windows. Device-bound keys, authenticated transport, Secure Boot/flash encryption and an independent security review are **not** done; see [Security Model & Limits](#️-security-model--limits).
 
-> 🐢 **Intended use: small files.** The vault is meant for small files such as text documents, notes, configs and keys, not large media, disk images or backups. The ESP32-S3 has only a [USB 2.0 Full-Speed](https://documentation.espressif.com/esp32-s3_datasheet_en.pdf) interface (12 Mbit/s, so at most about 1.5 MB/s before USB protocol overhead), and every block is also encrypted or decrypted and written to or read from the microSD card on the fly. Expect real transfers to be well below 1.5 MB/s; throughput on hardware has not been measured yet.
+> 🐢 **Intended use: small files.** The vault is meant for small files such as text documents, notes, configs and keys, not large media, disk images or backups. The ESP32-S3 has only a [USB 2.0 Full-Speed](https://documentation.espressif.com/esp32-s3_datasheet_en.pdf) interface (12 Mbit/s, so at most about 1.5 MB/s before USB protocol overhead), and every block is also encrypted or decrypted and written to or read from the microSD card on the fly. Expect real transfers to be well below 1.5 MB/s. On the Waveshare board the device itself reads and decrypts at about 12 MB/s, so the USB link is the limit; the copy rate seen by the computer has not been timed yet. See [setup recommendations for best speed and stability](docs/PERFORMANCE.md).
 
 ---
 
@@ -74,6 +74,7 @@ Use disposable test data with the prototype. Compare commercial models using the
 | 3 | `cdc_protocol.c` (L-4) | Unchecked `xRingbufferSend` could silently drop received bytes under backpressure. | Apply brief backpressure and log overflow instead of a silent drop. |
 | 4 | `main.c` (S-1) | `nvs_flash_init()` aborted boot on a blank/version-changed NVS. | Erase-once-and-retry so a fresh chip recovers. |
 | 5 | `desktop/` (L-2, L-3) | CLI crashed on malformed device responses; download didn't bind the returned `file_id` to the request. | Graceful error handling + skip bad `ls` records; verify the device returned the requested file. |
+| 6 | `sdkconfig.defaults` | With Wi-Fi, LVGL, TinyUSB and the web server running, only about 6 KB of internal RAM was free on the Waveshare board, too little for the drive-creation task; **Enable SD card drive** could fail with *"USB drive could not be opened."* | Wi-Fi/LwIP buffers, the Bluetooth host, LVGL and allocations of 4 KB or more now use PSRAM. About 72 KB of internal RAM stays free with the drive mounted. |
 
 A full multi-dimension code + security review is in [`docs/CODE_REVIEW.md`](docs/CODE_REVIEW.md).
 
@@ -88,7 +89,7 @@ A full multi-dimension code + security review is in [`docs/CODE_REVIEW.md`](docs
 - **💾 Real encrypted USB drive**; While unlocked, the microSD is exposed to the host as a FAT32 USB Mass Storage drive ("ESP32 VAULT"). The ESP32 decrypts on read and encrypts on write, block by block; the host never sees raw card sectors.
 - **🛡️ Read-only write block**; Connect the drive write-protected so the computer can open and copy files but can't add, change or delete anything. Choose it per connection or as the default.
 - **🔌 USB CDC file protocol + desktop tools**; A second interface offers a framed, CRC-checked file-transfer protocol with a Python CLI and GUI.
-- **🖥️ LCD status + RGB LED**; ST7789 1.47″ LCD status screen (LVGL 9) and a GPIO38 WS2812 status LED (normal / dim / off).
+- **🖥️ LCD status + RGB LED**; ST7789 1.47″ LCD status screen (LVGL 9) and a GPIO38 WS2812 status LED (normal / dim / off) that shows lock state, USB drive state, drive activity and Bluetooth pairing ([patterns](docs/STATUS_LED.md)).
 - **🔒 Lock discipline**; Idle auto-lock, lock-on-eject, and credential rotation that rewraps the data key **without** rewriting file contents. Session keys are zeroed on lock.
 - **🧱 Journaled writes**; Host writes are cached in RAM (up to 512 KB / ~1 s on the Waveshare board, 16 KB on the T-Dongle-S3, which has no PSRAM) and committed in batches, in the background while the host keeps writing, through an authenticated redo journal (then segments, maps and root) with `fsync`, plus `.tmp`/`.bak` atomic replacement. **Eject before unplugging**, or the last cached writes can be lost.
 - **🧪 Verifiable**; Host regression suite under AddressSanitizer/UBSan and a reproducible, isolated WSL target build.
@@ -163,7 +164,7 @@ esptool --chip esp32s3 --port YOUR_PORT write-flash \
   0x0 bootloader.bin 0x8000 partition-table.bin 0x10000 esp32_vault.bin
 ```
 
-Releases are tagged less often than `main` changes. Features listed under **Unreleased** in the [changelog](Logs/CHANGELOG.md) (such as the recovery key, post-quantum Bluetooth unlock and T-Dongle-S3 support) are only in CI downloads and local builds until the next release.
+Releases are tagged less often than `main` changes. Release 1.2.0 includes the recovery key, post-quantum Bluetooth unlock, per-device Wi-Fi password, USB read-ahead and T-Dongle-S3 support in the source. Anything listed under **Unreleased** in the [changelog](Logs/CHANGELOG.md) is only in CI downloads and local builds until the next release.
 
 Unplug and replug to boot. Images contain no settings, so the device makes a new random Wi-Fi password and shows it on the screen. Flashing doesn't touch the microSD card. If you update the firmware, update the Android app too: older app versions can't use the new Bluetooth unlock.
 
