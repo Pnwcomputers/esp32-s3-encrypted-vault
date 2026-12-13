@@ -8,6 +8,8 @@ Dated sections before 1.0.0 record development history before the first release.
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-13
+
 ### Docs: speed and stability recommendations
 - **New `docs/PERFORMANCE.md`.** What limits speed (USB Full-Speed link, mount
   time, card and crypto), the recommended board, card and volume setup, how to
