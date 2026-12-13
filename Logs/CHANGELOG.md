@@ -8,6 +8,12 @@ Dated sections before 1.0.0 record development history before the first release.
 
 ## [Unreleased]
 
+### Docs: speed and stability recommendations
+- **New `docs/PERFORMANCE.md`.** What limits speed (USB Full-Speed link, mount
+  time, card and crypto), the recommended board, card and volume setup, how to
+  move a volume made by older firmware from 4 KiB to 32 KiB clusters, and a
+  reference measurement from a Waveshare board. Linked from the README.
+
 ### Firmware: faster USB drive reads and a speed-optimized build
 - **USB read-ahead.** TinyUSB asks for the next 8 KiB of a READ only after
   the previous chunk has gone out over USB, so the SD read and decryption of
