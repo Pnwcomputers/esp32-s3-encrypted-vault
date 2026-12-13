@@ -11,7 +11,9 @@
 #include "freertos/semphr.h"
 #include "esp_timer.h"
 #include "esp_log.h"
+#ifdef ESP_PLATFORM
 #include "esp_heap_caps.h"
+#endif
 #include "tusb.h"
 #include <string.h>
 #include <stdio.h>
@@ -33,6 +35,13 @@ static int s_error_code;
 size_t vault_msc_diagnostics(char *out,size_t size) {
     if(!out || !size)return 0;
     vault_drive_stats_t st;vault_drive_get_stats(&st);
+    /* Free internal RAM, its largest free block and free PSRAM; zero in host tests. */
+    unsigned long heap_int=0,heap_int_max=0,heap_psram=0;
+#ifdef ESP_PLATFORM
+    heap_int=heap_caps_get_free_size(MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT);
+    heap_int_max=heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT);
+    heap_psram=heap_caps_get_free_size(MALLOC_CAP_SPIRAM);
+#endif
     /* rd/wr: bytes moved and time spent inside the USB read/write callbacks.
      * commit*: write-cache commits (encrypt, journal, apply phases); waits:
      * host writes that waited for a background commit. */
@@ -51,9 +60,7 @@ size_t vault_msc_diagnostics(char *out,size_t size) {
         (unsigned long)st.cache_blocks*4,st.background,(unsigned long)st.cluster_bytes,(unsigned long)st.fat_kib,
         st.aligned,(unsigned long)st.segments,(unsigned long)st.ahead_cap*4,(unsigned long)st.ahead_blocks,
         (unsigned long)st.ahead_hits,
-        (unsigned long)heap_caps_get_free_size(MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT),
-        (unsigned long)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL|MALLOC_CAP_8BIT),
-        (unsigned long)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
+        heap_int,heap_int_max,heap_psram);
     return n<0?0:(size_t)n<size?(size_t)n:size-1;
 }
 #ifdef ESP_PLATFORM
