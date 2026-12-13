@@ -3,6 +3,9 @@
 #include "vault_storage.h"
 #include "vault_runtime.h"
 #include "vault_config.h"
+#ifdef ESP_PLATFORM
+#include "status_led.h"
+#endif
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "freertos/semphr.h"
@@ -208,6 +211,9 @@ static int32_t transfer(uint8_t lun,uint32_t lba,uint32_t offset,void *buffer,ui
     }
     int64_t elapsed=esp_timer_get_time()-started;
     if(write)s_writes++;else s_reads++;
+#ifdef ESP_PLATFORM
+    vault_status_led_activity(write);
+#endif
     if(err==ESP_OK) {
         if(write) { s_write_bytes+=size;s_write_us+=elapsed; }
         else { s_read_bytes+=size;s_read_us+=elapsed; }

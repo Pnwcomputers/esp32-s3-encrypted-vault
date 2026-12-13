@@ -24,6 +24,7 @@
 #include "esp_lvgl_port.h"
 #include "lvgl.h"
 #include "status_led.h"
+#include "vault_msc.h"
 #include "vault_board.h"
 #if VAULT_LCD_ST7735
 #include "vault_st7735.h"
@@ -404,7 +405,12 @@ void app_main(void) {
         uint32_t total = 0, free_mb = 0, count = 0;
         vault_storage_get_stats(&total, &free_mb, &count);
         bool unlocked = vault_storage_is_unlocked();
+        vault_led_drive_t led_drive = !unlocked ? VAULT_LED_DRIVE_NONE :
+            vault_msc_busy() ? VAULT_LED_DRIVE_CREATING :
+            !vault_msc_exported() ? VAULT_LED_DRIVE_NONE :
+            vault_msc_read_only() ? VAULT_LED_DRIVE_READ_ONLY : VAULT_LED_DRIVE_READY;
         vault_runtime_leave();
+        vault_status_led_set_drive(led_drive);
         /* Advertise only while locked: nothing to unlock otherwise. */
         if (ble_on) vault_ble_set_discoverable(!unlocked);
         /* While locked, the screen shows how to join the vault's Wi-Fi
@@ -435,6 +441,7 @@ void app_main(void) {
                  sd_ok ? "" : "\n", sd_ok ? "" : vault_storage_unavailable_reason());
 #endif
         int32_t passkey = vault_ble_passkey();
+        vault_status_led_set_pairing(passkey >= 0);
         if (passkey >= 0) {
 #if VAULT_LCD_ST7735
             snprintf(detail, sizeof(detail), "Enter on Android\n%06ld", (long)passkey);

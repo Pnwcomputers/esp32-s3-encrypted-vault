@@ -30,6 +30,47 @@ static uint32_t s_generation;
 static vault_led_mode_t s_mode;
 static bool s_initialized;
 static uint8_t s_last_red = 0xFF, s_last_green = 0xFF, s_last_blue = 0xFF;
+static vault_led_drive_t s_drive;
+static bool s_pairing;
+/* Written by the USB task without a lock: a torn update only shifts one
+ * flicker by a tick. */
+static volatile TickType_t s_activity_tick;
+static volatile uint8_t s_activity_kind; /* 0 none, 1 read, 2 write */
+
+#define VAULT_LED_BOOT_SWEEP_MS   1500U
+#define VAULT_LED_ACTIVITY_MS     160U
+
+/* Hues on a 0..1535 wheel: red 0, yellow 256, green 512, cyan 768, blue 1024,
+ * magenta 1280. */
+#define HUE_RED     0U
+#define HUE_ORANGE  96U
+#define HUE_AMBER   170U
+#define HUE_GREEN   512U
+#define HUE_CYAN    768U
+#define HUE_BLUE    1024U
+#define HUE_MAGENTA 1280U
+
+static void hue_rgb(uint32_t hue, uint8_t value, uint8_t *red, uint8_t *green, uint8_t *blue)
+{
+    hue %= 1536U;
+    uint32_t f = hue % 256U, up = value * f / 255U, down = value * (255U - f) / 255U;
+    switch (hue / 256U) {
+    case 0: *red = value; *green = (uint8_t)up; *blue = 0; break;
+    case 1: *red = (uint8_t)down; *green = value; *blue = 0; break;
+    case 2: *red = 0; *green = value; *blue = (uint8_t)up; break;
+    case 3: *red = 0; *green = (uint8_t)down; *blue = value; break;
+    case 4: *red = (uint8_t)up; *green = 0; *blue = value; break;
+    default: *red = value; *green = 0; *blue = (uint8_t)down; break;
+    }
+}
+
+/* Hue drifting back and forth between two points of the wheel. */
+static uint32_t drift(uint32_t elapsed_ms, uint32_t period_ms, uint32_t from, uint32_t to)
+{
+    uint32_t phase = elapsed_ms % period_ms, half = period_ms / 2U;
+    uint32_t distance = (phase <= half) ? phase : (period_ms - phase);
+    return from + (to - from) * distance / half;
+}
 
 static uint8_t breathe(uint32_t elapsed_ms, uint32_t period_ms,
                        uint8_t low, uint8_t high)
@@ -131,7 +172,7 @@ static void set_rgb(uint8_t red, uint8_t green, uint8_t blue)
     }
 }
 
-static void render_pattern(vault_led_state_t state, uint32_t elapsed_ms,
+static void render_pattern(vault_led_state_t state, vault_led_drive_t drive, uint32_t elapsed_ms,
                            uint8_t *red, uint8_t *green, uint8_t *blue,
                            bool *auto_transition, vault_led_state_t *next_state)
 {
@@ -140,26 +181,28 @@ static void render_pattern(vault_led_state_t state, uint32_t elapsed_ms,
     *next_state = state;
 
     switch (state) {
-    case VAULT_LED_LOCKED: {
-        uint8_t level = breathe(elapsed_ms, 1800, 3, 20);
-        *blue = level;
+    case VAULT_LED_LOCKED:
+        /* Slow breathing that drifts between blue and violet. */
+        hue_rgb(drift(elapsed_ms, 9000, HUE_BLUE, HUE_BLUE + 190U),
+                breathe(elapsed_ms, 1800, 3, 22), red, green, blue);
         break;
-    }
     case VAULT_LED_PIN_ENTRY:
-        *red = 30;
-        *green = 12;
+        hue_rgb(drift(elapsed_ms, 3000, HUE_ORANGE, HUE_AMBER + 40U),
+                breathe(elapsed_ms, 1200, 14, 30), red, green, blue);
         break;
     case VAULT_LED_AUTH_SUCCESS:
-        *green = 35;
-        if (elapsed_ms >= 700) {
+        /* Two fast trips round the color wheel, then settle on green. */
+        if (elapsed_ms < 700) hue_rgb(elapsed_ms * 1536U / 350U, 36, red, green, blue);
+        else *green = 36;
+        if (elapsed_ms >= 900) {
             *auto_transition = true;
             *next_state = VAULT_LED_UNLOCKED;
         }
         break;
     case VAULT_LED_AUTH_FAILURE:
-        /* Two short red flashes, then return to PIN entry. */
-        if (elapsed_ms < 150 || (elapsed_ms >= 300 && elapsed_ms < 450)) {
-            *red = 35;
+        /* Three short red flashes, then return to PIN entry. */
+        if (elapsed_ms < 600 && elapsed_ms % 200U < 110U) {
+            *red = 38;
         }
         if (elapsed_ms >= 800) {
             *auto_transition = true;
@@ -167,17 +210,39 @@ static void render_pattern(vault_led_state_t state, uint32_t elapsed_ms,
         }
         break;
     case VAULT_LED_UNLOCKED:
-        *green = breathe(elapsed_ms, 2200, 4, 20);
+        switch (drive) {
+        case VAULT_LED_DRIVE_CREATING:
+            /* Quick yellow-to-orange pulse while the new drive is prepared. */
+            hue_rgb(drift(elapsed_ms, 700, HUE_ORANGE, 256U),
+                    breathe(elapsed_ms, 500, 8, 32), red, green, blue);
+            break;
+        case VAULT_LED_DRIVE_READY:
+            /* Drive mounted: aqua drifting between cyan and sky blue. */
+            hue_rgb(drift(elapsed_ms, 8000, HUE_CYAN - 60U, HUE_CYAN + 130U),
+                    breathe(elapsed_ms, 2600, 6, 24), red, green, blue);
+            break;
+        case VAULT_LED_DRIVE_READ_ONLY:
+            /* As mounted, with a short amber blink every three seconds. */
+            if (elapsed_ms % 3000U < 160U) hue_rgb(HUE_AMBER, 32, red, green, blue);
+            else hue_rgb(drift(elapsed_ms, 8000, HUE_CYAN - 60U, HUE_CYAN + 130U),
+                         breathe(elapsed_ms, 2600, 6, 24), red, green, blue);
+            break;
+        default:
+            /* Unlocked, no drive: green drifting between lime and teal. */
+            hue_rgb(drift(elapsed_ms, 10000, HUE_GREEN - 90U, HUE_GREEN + 150U),
+                    breathe(elapsed_ms, 2200, 4, 22), red, green, blue);
+            break;
+        }
         break;
-    case VAULT_LED_TRANSFER: {
-        uint8_t level = breathe(elapsed_ms, 900, 8, 28);
-        *red = (uint8_t)(level * 2U / 3U);
-        *blue = level;
+    case VAULT_LED_TRANSFER:
+        /* Fast pulse sweeping between violet and pink. */
+        hue_rgb(drift(elapsed_ms, 1400, HUE_MAGENTA - 150U, HUE_MAGENTA + 150U),
+                breathe(elapsed_ms, 600, 10, 32), red, green, blue);
         break;
-    }
     case VAULT_LED_TRANSFER_COMPLETE:
-        *green = 35;
-        if (elapsed_ms >= 650) {
+        /* Two green blinks. */
+        if (elapsed_ms < 180 || (elapsed_ms >= 320 && elapsed_ms < 520)) *green = 38;
+        if (elapsed_ms >= 700) {
             *auto_transition = true;
             *next_state = VAULT_LED_UNLOCKED;
         }
@@ -204,6 +269,7 @@ static void status_led_task(void *arg)
     vault_led_state_t active_state = VAULT_LED_LOCKED;
     uint32_t active_generation = UINT32_MAX;
     TickType_t state_started = xTaskGetTickCount();
+    const TickType_t task_started = state_started;
 
     for (;;) {
         vault_led_state_t requested_state;
@@ -211,6 +277,8 @@ static void status_led_task(void *arg)
         portENTER_CRITICAL(&s_state_mux);
         requested_state = s_state;
         requested_generation = s_generation;
+        vault_led_drive_t drive = s_drive;
+        bool pairing = s_pairing;
         portEXIT_CRITICAL(&s_state_mux);
 
         if (requested_generation != active_generation) {
@@ -223,8 +291,28 @@ static void status_led_task(void *arg)
         uint8_t red, green, blue;
         bool auto_transition;
         vault_led_state_t next_state;
-        render_pattern(active_state, elapsed_ms, &red, &green, &blue,
+        render_pattern(active_state, drive, elapsed_ms, &red, &green, &blue,
                        &auto_transition, &next_state);
+        TickType_t now = xTaskGetTickCount();
+        uint32_t uptime_ms = (uint32_t)((now - task_started) * portTICK_PERIOD_MS);
+        uint8_t activity = s_activity_kind;
+        if (uptime_ms < VAULT_LED_BOOT_SWEEP_MS) {
+            /* Power-on: one sweep round the color wheel. */
+            hue_rgb(uptime_ms * 1536U / VAULT_LED_BOOT_SWEEP_MS, 30, &red, &green, &blue);
+        } else if (active_state == VAULT_LED_RECOVERY_ERROR) {
+            /* Nothing is drawn over a fault. */
+        } else if (pairing) {
+            /* Bluetooth pairing: alternate blue and white. */
+            if (uptime_ms % 500U < 250U) { red = 0; green = 0; blue = 34; }
+            else red = green = blue = 22;
+        } else if (activity &&
+                   (uint32_t)((now - s_activity_tick) * portTICK_PERIOD_MS) < VAULT_LED_ACTIVITY_MS) {
+            /* Drive activity flicker: white-cyan for reads, orange for writes. */
+            if (uptime_ms % 100U < 50U) {
+                if (activity == 2) hue_rgb(HUE_ORANGE - 40U, 40, &red, &green, &blue);
+                else { red = 14; green = 38; blue = 40; }
+            }
+        }
         portENTER_CRITICAL(&s_state_mux);
         vault_led_mode_t mode = s_mode;
         portEXIT_CRITICAL(&s_state_mux);
@@ -301,4 +389,22 @@ void vault_status_led_set_mode(vault_led_mode_t mode) {
     portENTER_CRITICAL(&s_state_mux);
     s_mode = mode;
     portEXIT_CRITICAL(&s_state_mux);
+}
+
+void vault_status_led_set_drive(vault_led_drive_t drive) {
+    if (drive < VAULT_LED_DRIVE_NONE || drive > VAULT_LED_DRIVE_READ_ONLY) drive = VAULT_LED_DRIVE_NONE;
+    portENTER_CRITICAL(&s_state_mux);
+    s_drive = drive;
+    portEXIT_CRITICAL(&s_state_mux);
+}
+
+void vault_status_led_set_pairing(bool pairing) {
+    portENTER_CRITICAL(&s_state_mux);
+    s_pairing = pairing;
+    portEXIT_CRITICAL(&s_state_mux);
+}
+
+void vault_status_led_activity(bool write) {
+    s_activity_tick = xTaskGetTickCount();
+    s_activity_kind = write ? 2 : 1;
 }

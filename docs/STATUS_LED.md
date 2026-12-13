@@ -8,14 +8,31 @@ The firmware uses Espressif's `led_strip` component and a low-priority, non-bloc
 
 | State | Indicator | Firmware integration |
 |---|---|---|
-| `VAULT_LED_LOCKED` | Slow blue pulse | Default after reset/startup |
-| `VAULT_LED_PIN_ENTRY` | Steady amber | PIN-entry feedback |
-| `VAULT_LED_AUTH_SUCCESS` | Brief green, then green breathing | Successful authenticated unlock |
-| `VAULT_LED_AUTH_FAILURE` | Two short red flashes, then amber | Rejected credential |
-| `VAULT_LED_UNLOCKED` | Subtle green breathing | Unlocked state |
-| `VAULT_LED_TRANSFER` | Purple pulse | Wi-Fi and USB transfer start |
-| `VAULT_LED_TRANSFER_COMPLETE` | Brief green, then green breathing | Wi-Fi and USB transfer completion |
+| Power-on | One sweep round the color wheel (1.5 s) | Automatic at startup |
+| `VAULT_LED_LOCKED` | Slow breathing that drifts between blue and violet | Default after reset/startup |
+| `VAULT_LED_PIN_ENTRY` | Amber-to-orange pulse | PIN-entry feedback |
+| `VAULT_LED_AUTH_SUCCESS` | Fast rainbow spin, brief green, then the unlocked pattern | Successful authenticated unlock |
+| `VAULT_LED_AUTH_FAILURE` | Three short red flashes, then amber | Rejected credential |
+| `VAULT_LED_UNLOCKED` | Depends on the USB drive, see below | Unlocked state |
+| `VAULT_LED_TRANSFER` | Fast pulse sweeping between violet and pink | Wi-Fi and USB client transfer start |
+| `VAULT_LED_TRANSFER_COMPLETE` | Two green blinks, then the unlocked pattern | Wi-Fi and USB client transfer completion |
 | `VAULT_LED_RECOVERY_ERROR` | Repeating triple white flash | API is available for recovery/security faults; is latched until `vault_status_led_clear_recovery_fault()` is called |
+
+While unlocked, the color follows the USB drive (`vault_status_led_set_drive()`, updated once a second by the main loop):
+
+| USB drive | Indicator |
+|---|---|
+| Not connected | Green breathing that drifts between lime and teal |
+| Being created | Quick yellow-to-orange pulse |
+| Mounted read/write | Aqua breathing that drifts between cyan and sky blue |
+| Mounted read-only | As mounted, with a short amber blink every three seconds |
+
+Two overlays are drawn on top of the state pattern, never over a recovery fault:
+
+- **Drive activity:** each USB drive read or write makes the LED flicker for a moment, like a disk activity light: white-cyan for reads, orange for writes (`vault_status_led_activity()`, called from the USB read/write path without taking a lock).
+- **Bluetooth pairing:** alternating blue and white while a pairing passkey is on the screen (`vault_status_led_set_pairing()`).
+
+The activity flicker shows that the computer is reading or writing, not what or how much.
 
 Transfer integration example:
 

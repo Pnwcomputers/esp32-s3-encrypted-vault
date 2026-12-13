@@ -1,5 +1,6 @@
 #pragma once
 
+#include <stdbool.h>
 #include "esp_err.h"
 #include "vault_config.h"
 
@@ -26,3 +27,20 @@ void vault_status_led_set_state(vault_led_state_t state);
 void vault_status_led_clear_recovery_fault(vault_led_state_t next_state);
 
 void vault_status_led_set_mode(vault_led_mode_t mode);
+
+/* What the USB drive is doing while the vault is unlocked. It changes the
+ * unlocked color; it never overrides a recovery fault. */
+typedef enum {
+    VAULT_LED_DRIVE_NONE = 0,   /* not connected to the computer */
+    VAULT_LED_DRIVE_CREATING,   /* new encrypted drive being prepared */
+    VAULT_LED_DRIVE_READY,      /* mounted read/write */
+    VAULT_LED_DRIVE_READ_ONLY,  /* mounted write-blocked */
+} vault_led_drive_t;
+void vault_status_led_set_drive(vault_led_drive_t drive);
+
+/* Bluetooth pairing in progress (a passkey is on the screen). */
+void vault_status_led_set_pairing(bool pairing);
+
+/* One USB drive read or write happened: the LED flickers briefly, like a
+ * disk activity light. Lock-free and safe from any task. */
+void vault_status_led_activity(bool write);
