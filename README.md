@@ -233,6 +233,7 @@ See [validation results](docs/VALIDATION.md) and the [remaining hardware checks]
 | Installation & build | [`docs/INSTALLATION.md`](docs/INSTALLATION.md) |
 | Device settings & HTTP API | [`docs/CONFIGURATION.md`](docs/CONFIGURATION.md) |
 | Encrypted USB drive | [`docs/USB_DRIVE.md`](docs/USB_DRIVE.md) |
+| Best speed & stability: setup recommendations | [`docs/PERFORMANCE.md`](docs/PERFORMANCE.md) |
 | Certification & tamper resistance | [Roadmap](docs/CERTIFICATION_AND_TAMPER_RESISTANCE.md) |
 | More boards & Android manager app | [Roadmap](docs/ROADMAP_BOARDS_AND_ANDROID.md) |
 | Android Bluetooth unlock | [Android app](android/README.md) |

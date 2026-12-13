@@ -8,6 +8,33 @@ Dated sections before 1.0.0 record development history before the first release.
 
 ## [Unreleased]
 
+### Docs: speed and stability recommendations
+- **New `docs/PERFORMANCE.md`.** What limits speed (USB Full-Speed link, mount
+  time, card and crypto), the recommended board, card and volume setup, how to
+  move a volume made by older firmware from 4 KiB to 32 KiB clusters, and a
+  reference measurement from a Waveshare board. Linked from the README.
+
+### Firmware: USB drive could not be enabled (internal RAM), colorful status LED
+- **Fixed: "USB drive could not be opened" on the Waveshare board.** With
+  Wi-Fi, Bluetooth, LVGL, TinyUSB and the web server running, only about 6 KB
+  of internal RAM was free, too little for the 4 KB stack of the drive-creation
+  task, while the 8 MB PSRAM was almost unused. Wi-Fi/LwIP buffers and the
+  Bluetooth host now allocate from PSRAM, LVGL uses the C heap instead of a
+  fixed 64 KB internal pool, and allocations of 4 KB or more go to PSRAM
+  (was 16 KB). About 72 KB of internal RAM now stays free with the drive
+  mounted. The T-Dongle-S3 (no PSRAM) keeps LVGL's built-in pool. Delete an
+  old `firmware/sdkconfig` to pick these up.
+- **USB diagnostics name every refused drive open** (`stage=`), including
+  three paths that recorded nothing before, and add `heap_int`,
+  `heap_int_max` and `heap_psram` (free internal RAM, its largest free block,
+  free PSRAM). `tools/usb_diagnostics.py` accepts the new stage names.
+- **Status LED: more color, drive state and activity.** Power-on color sweep,
+  hue drift while breathing, a rainbow spin on unlock, a color per USB drive
+  state while unlocked, a disk-activity flicker on USB drive reads and writes,
+  and a blue/white pattern during Bluetooth pairing. See
+  [STATUS_LED.md](../docs/STATUS_LED.md).
+- On-card format is unchanged.
+
 ### Firmware: faster USB drive reads and a speed-optimized build
 - **USB read-ahead.** TinyUSB asks for the next 8 KiB of a READ only after
   the previous chunk has gone out over USB, so the SD read and decryption of
@@ -18,7 +45,8 @@ Dated sections before 1.0.0 record development history before the first release.
   the next callback only copies. Random access and any write stop it, and it
   runs only while both write caches are empty, so it never serves data older
   than a write. USB diagnostics add `ahead_kib`, `ahead_decrypted` and
-  `ahead_hits`.
+  `ahead_hits`, and `tools/usb_diagnostics.py` captures them. A test now
+  fails if the firmware reports a field the tool would silently drop.
 - **Speed-optimized build.** `-O2` replaces ESP-IDF's debug `-Og` default
   (software GHASH, FatFs and the per-transfer copy loops all run in it), and
   flash runs in QIO instead of DIO. Both boards end up with about 5 KB more

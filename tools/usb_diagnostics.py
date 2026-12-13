@@ -21,6 +21,8 @@ COUNTER_FIELDS = frozenset((
     'wr_kib', 'wr_ms', 'commits', 'commit_kib', 'commit_ms', 'encrypt_ms',
     'journal_ms', 'apply_ms', 'last_commit_ms', 'max_commit_ms', 'waits',
     'wait_ms', 'cache_kib', 'cluster', 'fat_kib', 'segments',
+    'ahead_kib', 'ahead_decrypted', 'ahead_hits',
+    'heap_int', 'heap_int_max', 'heap_psram',
 ))
 ERROR_STAGES = frozenset((
     'none', 'map_io', 'map_auth', 'data_io', 'data_auth', 'flush',
