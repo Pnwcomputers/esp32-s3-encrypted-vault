@@ -40,6 +40,16 @@ CONFIG_SPIRAM_MODE_OCT=y
 CONFIG_SPIRAM_SPEED_80M=y
 CONFIG_SPIRAM_USE_MALLOC=y
 CONFIG_SPIRAM_IGNORE_NOTFOUND=y
+# Internal RAM is the scarce resource: with Wi-Fi, Bluetooth, LVGL, TinyUSB and
+# the web server running, under 10 KB of it was free on hardware and enabling
+# the USB drive failed (no room for a 4 KB task stack) while 8 MB of PSRAM sat
+# unused. Move what can live in PSRAM out of internal RAM: Wi-Fi/LwIP buffers,
+# the Bluetooth host, the LVGL heap and medium-sized allocations (default
+# threshold is 16 KB). Keys and crypto contexts stay in internal RAM.
+CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP=y
+CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=4096
+CONFIG_BT_NIMBLE_MEM_ALLOC_MODE_EXTERNAL=y
+CONFIG_LV_USE_CLIB_MALLOC=y
 
 # Bluetooth control uses authenticated LE Secure Connections only.
 CONFIG_BT_ENABLED=y
