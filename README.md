@@ -60,7 +60,7 @@ Use disposable test data with the prototype. Compare commercial models using the
 | Encrypted USB-serial (CDC) file round-trips | ✅ Verified on hardware (0 B … 64 KiB, SHA-256 match) |
 | **Encrypted USB drive (MSC) on Windows** | ✅ Create + mount (FAT32) + read/write/delete verified |
 | Flashable firmware for both boards from CI | ✅ Built on every push and pull request |
-| LILYGO T-Dongle-S3 | ✅ Screen, LED, Wi-Fi portal, unlock and encrypted USB drive (create, mount, write, read back, eject) verified on one unit, 2026-12-13, from release 1.2.1 on (1.2.0 cannot enable the drive on this board); ⏳ Bluetooth and long transfers not yet tested |
+| LILYGO T-Dongle-S3 | ✅ Screen, LED, Wi-Fi portal, unlock and encrypted USB drive (create, mount, write, read back, eject) verified on one unit, 2026-12-13, from release 1.2.1 on (1.2.0 cannot enable the drive on this board); files also survived an unplug and replug; ⏳ transfers of many megabytes not yet measured; Bluetooth not tested (not in use on this unit) |
 | On-device durability: eject/remount, power-cycle, long transfers, max catalog | ⏳ Needs further exercise |
 | Device-bound keys, HTTPS, Secure Boot, signed updates, security review | ❌ Deferred (see Roadmap) |
 
@@ -343,7 +343,7 @@ esp32-s3-encrypted-vault/
 
 ### 🧩 Hardware & Apps
 
-- **🔌 LILYGO T-Dongle-S3 support** (first hardware checks passed; Bluetooth and long transfers pending); The same firmware builds for the T-Dongle-S3 USB stick through a per-board pin/display/LED layer, with a 16 KB write cache because the board has no PSRAM. CI already builds a flashable download for it. The 1.2.0 release image cannot enable the USB drive on this board (it runs out of internal RAM); 1.2.1 fixes that. Still to do: Bluetooth and long-transfer checks, and release packages. See [`docs/T_DONGLE_S3.md`](docs/T_DONGLE_S3.md) and [`docs/ROADMAP_BOARDS_AND_ANDROID.md`](docs/ROADMAP_BOARDS_AND_ANDROID.md).
+- **🔌 LILYGO T-Dongle-S3 support** (hardware checks passed for Wi-Fi unlock and the USB drive; Bluetooth untested, large transfers not yet measured); The same firmware builds for the T-Dongle-S3 USB stick through a per-board pin/display/LED layer, with a 16 KB write cache because the board has no PSRAM. CI already builds a flashable download for it. The 1.2.0 release image cannot enable the USB drive on this board (it runs out of internal RAM); 1.2.1 fixes that. Still to do: Bluetooth and long-transfer checks, and release packages. See [`docs/T_DONGLE_S3.md`](docs/T_DONGLE_S3.md) and [`docs/ROADMAP_BOARDS_AND_ANDROID.md`](docs/ROADMAP_BOARDS_AND_ANDROID.md).
 - **📱 Android manager app**; Connect to, control and manage the vault from a phone instead of joining its Wi-Fi and opening a browser, including a way to recover the encrypted microSD card on another device if the board breaks. [Goals](docs/ROADMAP_BOARDS_AND_ANDROID.md#2-android-manager-app).
 
 ## 🤝 Contributing
