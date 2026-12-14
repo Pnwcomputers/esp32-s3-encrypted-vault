@@ -55,7 +55,7 @@ Use disposable test data with the prototype. Compare commercial models using the
 | Area | State |
 |------|-------|
 | ESP-IDF 5.5.5 target build & link | ✅ Clean (no warnings) |
-| Host regression suite (ASan/UBSan) | ✅ 17 Python + native firmware + encrypted-drive checks pass, plus recovery-key and ML-KEM cross-checks against independent references |
+| Host regression suite (ASan/UBSan) | ✅ 25 Python + native firmware + encrypted-drive checks pass, plus recovery-key and ML-KEM cross-checks against independent references |
 | Phone/web setup, unlock, credential rotation | ✅ Verified on hardware |
 | Encrypted USB-serial (CDC) file round-trips | ✅ Verified on hardware (0 B … 64 KiB, SHA-256 match) |
 | **Encrypted USB drive (MSC) on Windows** | ✅ Create + mount (FAT32) + read/write/delete verified |
@@ -92,7 +92,8 @@ A full multi-dimension code + security review is in [`docs/CODE_REVIEW.md`](docs
 - **🔌 USB CDC file protocol + desktop tools**; A second interface offers a framed, CRC-checked file-transfer protocol with a Python CLI and GUI.
 - **🖥️ LCD status + RGB LED**; ST7789 1.47″ LCD status screen (LVGL 9) and a GPIO38 WS2812 status LED (normal / dim / off) that shows lock state, USB drive state, drive activity and Bluetooth pairing ([patterns](docs/STATUS_LED.md)).
 - **🔒 Lock discipline**; Idle auto-lock, lock-on-eject, and credential rotation that rewraps the data key **without** rewriting file contents. Session keys are zeroed on lock.
-- **🧱 Journaled writes**; Host writes are cached in RAM (up to 512 KB / ~1 s on the Waveshare board, 16 KB on the T-Dongle-S3, which has no PSRAM) and committed in batches, in the background while the host keeps writing, through an authenticated redo journal (then segments, maps and root) with `fsync`, plus `.tmp`/`.bak` atomic replacement. **Eject before unplugging**, or the last cached writes can be lost.
+- **🧱 Journaled writes**; Host writes are cached in RAM (up to 512 KB / ~1 s on the Waveshare board, 16 KB on the T-Dongle-S3, which has no PSRAM) and committed in batches through an authenticated redo journal (then segments, maps and root) with `fsync`, plus `.tmp`/`.bak` atomic replacement. On the Waveshare board a full cache is committed in the background while a second cache takes new writes; the T-Dongle-S3 commits inline. **Eject before unplugging**, or the last cached writes can be lost.
+- **📖 USB read-ahead**; Sequential reads are decrypted ahead into a window (128 KB in PSRAM on the Waveshare board, 16 KB on the T-Dongle-S3, used only while enough internal RAM is free) while the previous chunk is still going out over USB.
 - **🧪 Verifiable**; Host regression suite under AddressSanitizer/UBSan and a reproducible, isolated WSL target build.
 - **⚛️ Post-quantum Bluetooth unlock**; The Android app seals the PIN with a fresh ML-KEM-768 (NIST FIPS 203) key pair per unlock and AES-256-GCM, inside the paired Bluetooth link. A recorded unlock stays safe unless both ML-KEM and P-256 fall. Data at rest is AES-256, which is already quantum-resistant. See [`docs/POST_QUANTUM.md`](docs/POST_QUANTUM.md).
 - **🗝️ Recovery key**; An optional 30-character recovery key unlocks the card and sets a new PIN if the PIN is forgotten. Create, replace or remove it from the device page. See [`docs/RECOVERY_KEY.md`](docs/RECOVERY_KEY.md).
@@ -190,7 +191,7 @@ idf.py build
 idf.py -p YOUR_PORT flash monitor
 ```
 
-The defaults select the Waveshare board, 16 MB flash, the custom partition table, long FAT filenames, USB CDC + MSC, a 240 MHz CPU and the board's octal PSRAM. The committed lockfile pins `esp_tinyusb`, `esp_lvgl_port`, LVGL 9 and `led_strip`. If you built before, delete `firmware/sdkconfig` so changed defaults are picked up.
+The defaults select the Waveshare board, 16 MB flash, the custom partition table, long FAT filenames, USB CDC + MSC, a 240 MHz CPU, a speed-optimized (`-O2`) build, QIO flash and the board's octal PSRAM. The committed lockfile pins `esp_tinyusb`, `esp_lvgl_port`, LVGL 9 and `led_strip`. If you built before, delete `firmware/sdkconfig` so changed defaults are picked up.
 
 **Isolated / reproducible build (no system ESP-IDF needed):**
 
@@ -232,7 +233,7 @@ python tests/run_checks.py
 python tests/run_checks.py --python-only
 ```
 
-The runner executes 17 Python regression functions plus C regression executables built from the actual firmware web/config/runtime/storage/recovery/drive code, and checks the recovery-key format and the post-quantum Bluetooth unlock against independent Python references. Install `tests/requirements.txt` for those cross-checks (they are skipped without it); with a JDK installed it also checks the Android app's unlock sealing against the firmware. The Linux host harness needs GCC, OpenSSL dev headers and libcjson; it substitutes host crypto/HTTP/NVS/FreeRTOS adapters (it does **not** exercise mbedTLS or ESP32 drivers). AddressSanitizer and UndefinedBehaviorSanitizer are enabled. In restricted environments where LeakSanitizer can't read `/proc`, run `ASAN_OPTIONS=detect_leaks=0 python tests/run_checks.py`.
+The runner executes 25 Python regression functions (protocol, client and USB-diagnostics capture) plus C regression executables built from the actual firmware web/config/runtime/storage/recovery/drive code, and checks the recovery-key format and the post-quantum Bluetooth unlock against independent Python references. Install `tests/requirements.txt` for those cross-checks (they are skipped without it); with a JDK installed it also checks the Android app's unlock sealing against the firmware. The Linux host harness needs GCC, OpenSSL dev headers and libcjson; it substitutes host crypto/HTTP/NVS/FreeRTOS adapters (it does **not** exercise mbedTLS or ESP32 drivers). AddressSanitizer and UndefinedBehaviorSanitizer are enabled. In restricted environments where LeakSanitizer can't read `/proc`, run `ASAN_OPTIONS=detect_leaks=0 python tests/run_checks.py`.
 
 To confirm a removed card holds only ciphertext, use `tools/verify_sd_encryption.py`. It plants a canary file through the vault, then scans the removed card for it. See [Verify the card is encrypted](docs/VALIDATION.md#verify-the-card-is-encrypted).
 
@@ -297,7 +298,7 @@ esp32-s3-encrypted-vault/
 ├── tests/                         # Python + native (ASan/UBSan) regressions
 ├── tools/build_wsl.sh             # Reproducible isolated target build (--board tdongle-s3)
 ├── tools/package_firmware.py      # GitHub release packager (Waveshare; T-Dongle image is attached separately)
-├── tools/usb_diagnostics.py       # Read USB drive speed/latency counters
+├── tools/usb_diagnostics.py       # Read or capture USB drive diagnostics (JSON Lines)
 ├── tools/verify_sd_encryption.py  # Check a removed card holds only ciphertext
 ├── docs/                          # Threat model, protocol, validation, etc.
 │   └── archive/                   # Original design spec (historical)
@@ -386,4 +387,4 @@ Built with ❤️ for privacy, reliability, and hardware you control.
 ---
 
 *Updated December 2026*
-*Tested on the Waveshare ESP32-S3-LCD-1.47 (rev 0.2; 8 MB PSRAM, 16 MB flash). Development build; use disposable test data until hardware validation and a security review are complete.*
+*Tested on the Waveshare ESP32-S3-LCD-1.47 (rev 0.2; 8 MB PSRAM, 16 MB flash); first checks passed on one LILYGO T-Dongle-S3 with 1.2.1. Development build; use disposable test data until hardware validation and a security review are complete.*
