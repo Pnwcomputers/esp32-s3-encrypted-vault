@@ -28,7 +28,13 @@
  * which made journal/segment writes and record reads several times slower.
  * The same buffer holds read-ahead ciphertext for sequential reads. */
 #ifndef VAULT_DRIVE_STAGE_BYTES
+#if defined(ESP_PLATFORM) && !defined(CONFIG_SPIRAM)
+/* No PSRAM: the write cache also comes from internal RAM. A 32 KiB staging
+ * buffer left too little for it (first write failed with cache_alloc). */
+#define VAULT_DRIVE_STAGE_BYTES (8U * 1024U)
+#else
 #define VAULT_DRIVE_STAGE_BYTES (32U * 1024U)
+#endif
 #endif
 #define MIN_STAGE_BYTES (8U * 1024U)
 #ifdef VAULT_DRIVE_TEST
@@ -151,7 +157,18 @@ bool vault_drive_ready(void) { return s_ready; }
 bool vault_drive_creating(void) { return s_creating; }
 unsigned vault_drive_progress(void) { return s_ready?100:0; }
 uint32_t vault_drive_sector_count(void) { return s && (s_ready||s_creating)?s->root.sectors:0; }
-void vault_drive_set_read_only(bool read_only) { s_read_only=read_only; }
+static bool allocate_write_cache(bool recovery);
+void vault_drive_set_read_only(bool read_only) {
+    s_read_only=read_only;
+#if defined(ESP_PLATFORM) && !defined(CONFIG_SPIRAM)
+    /* No PSRAM: take the write cache while the drive is being connected and
+     * internal RAM still has a large free block. By the first host write the
+     * read-ahead window and Wi-Fi traffic have split it up, and the 33 KB
+     * record array no longer fits (cache_alloc). Called before the drive is
+     * exported, so no I/O runs yet. If it fails here the first write retries. */
+    if(!read_only && s && !s->dirty_plain) (void)allocate_write_cache(false);
+#endif
+}
 bool vault_drive_read_only(void) { return s_read_only; }
 static void ra_drop(void) { s->ra_valid=false; }
 static void close_reader(void) {
@@ -507,15 +524,23 @@ static uint32_t initial_cluster_sectors(uint64_t sectors) {
 static bool allocate_write_cache(bool recovery) {
     for (uint32_t cap = VAULT_DRIVE_CACHE_BLOCKS;; cap = FALLBACK_CACHE_BLOCKS) {
         s->cap = cap;
-        s->dirty_plain = big_calloc((size_t)cap * BLOCK_BYTES);
+        /* Largest piece first: without PSRAM it needs the biggest unbroken
+         * block of internal RAM, which a smaller request would split. */
         s->records = big_calloc(2 * (size_t)cap * sizeof(record_t));
+        s->dirty_plain = big_calloc((size_t)cap * BLOCK_BYTES);
         s->batch = big_calloc(batch_bytes(cap));
         s->dirty_block = calloc(cap, sizeof(uint32_t));
         s->order = calloc(cap, sizeof(uint16_t));
         if (s->dirty_plain && s->records && s->batch && s->dirty_block && s->order) {
             /* Optional second cache for background commits; without it,
              * commits stay inline. */
+#if defined(ESP_PLATFORM) && !defined(CONFIG_SPIRAM)
+            /* No PSRAM: a second cache would take the internal RAM that
+             * Wi-Fi and USB still need, so commits stay inline. */
+            if (false) {
+#else
             if (s_async) {
+#endif
                 s->commit_plain = big_calloc((size_t)cap * BLOCK_BYTES);
                 s->commit_block = calloc(cap, sizeof(uint32_t));
                 s->commit_order = calloc(cap, sizeof(uint16_t));

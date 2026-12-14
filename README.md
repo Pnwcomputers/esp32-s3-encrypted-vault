@@ -60,7 +60,7 @@ Use disposable test data with the prototype. Compare commercial models using the
 | Encrypted USB-serial (CDC) file round-trips | ✅ Verified on hardware (0 B … 64 KiB, SHA-256 match) |
 | **Encrypted USB drive (MSC) on Windows** | ✅ Create + mount (FAT32) + read/write/delete verified |
 | Flashable firmware for both boards from CI | ✅ Built on every push and pull request |
-| LILYGO T-Dongle-S3 | ⏳ Builds in CI; not yet tested on hardware |
+| LILYGO T-Dongle-S3 | ✅ Screen, LED, Wi-Fi portal, unlock and encrypted USB drive (create, mount, write, read back, eject) verified on one unit, 2026-12-13, with the internal-RAM fix on `main` after 1.2.0; ⏳ Bluetooth and long transfers not yet tested |
 | On-device durability: eject/remount, power-cycle, long transfers, max catalog | ⏳ Needs further exercise |
 | Device-bound keys, HTTPS, Secure Boot, signed updates, security review | ❌ Deferred (see Roadmap) |
 
@@ -116,13 +116,13 @@ Target: **Waveshare ESP32-S3-LCD-1.47** (no touch), 16 MB flash, 8 MB embedded o
 | **microSD (SDMMC 4-bit)** | CLK / CMD / D0 / D1 / D2 / D3 | 14 / 15 / 16 / 18 / 17 / 21 |
 | **RGB status LED (WS2812)** | DIN | 38 |
 
-**Second board (untested on hardware): LILYGO T-Dongle-S3**, 16 MB flash, no PSRAM, ST7735 160 x 80 screen, APA102 LED. Build it with the `sdkconfig.defaults.tdongle_s3` overlay; pins, flashing, first-boot checks and its limits are in [`docs/T_DONGLE_S3.md`](docs/T_DONGLE_S3.md).
+**Second board (first hardware checks passed, see its notes): LILYGO T-Dongle-S3**, 16 MB flash, no PSRAM, ST7735 160 x 80 screen, APA102 LED. Build it with the `sdkconfig.defaults.tdongle_s3` overlay; pins, flashing, first-boot checks and its limits are in [`docs/T_DONGLE_S3.md`](docs/T_DONGLE_S3.md).
 
 ## 🚀 Getting Started
 
 ### Prerequisites
 
-- 💻 [Waveshare ESP32-S3-LCD-1.47 USB-A Board](https://a.co/d/0372fDFW) (16 MB flash, 8 MB PSRAM), or a LILYGO T-Dongle-S3 (original 0.96″ screen model; [untested, see its notes](docs/T_DONGLE_S3.md))
+- 💻 [Waveshare ESP32-S3-LCD-1.47 USB-A Board](https://a.co/d/0372fDFW) (16 MB flash, 8 MB PSRAM), or a LILYGO T-Dongle-S3 (original 0.96″ screen model; [first hardware checks passed, see its notes](docs/T_DONGLE_S3.md))
 - 💾 A [microSD card](https://a.co/d/02GP0tbx) (Start with disposable test data ONLY)
 - 🧰 [ESP-IDF](https://docs.espressif.com/projects/esp-idf/en/stable/esp32/get-started/index.html) **5.5.5** (the manifest pins the verified framework and component versions)
 - 🔌 USB-A connection + Host Computer
@@ -146,6 +146,8 @@ Each image runs on one board only, so pick the download for yours:
 |-------|------------------------------|----------------|
 | Waveshare ESP32-S3-LCD-1.47 | `esp32-vault-waveshare-s3-lcd-147-<commit>` | ✅ |
 | LILYGO T-Dongle-S3 | `esp32-vault-tdongle-s3-<commit>` | ❌ not packaged yet |
+
+> ⏱️ **The drive takes a while to appear the first time.** After you press **Enable SD card drive**, Windows reads the drive's file table over the USB Full-Speed link (about 1 MB/s) before Explorer shows it. Measured: about 30 seconds for a new 30 GB drive on the T-Dongle-S3. A drive created by older firmware (4 KiB clusters) has a much larger file table and takes longer. This happens at every connect, not only the first; see [`docs/PERFORMANCE.md`](docs/PERFORMANCE.md).
 
 Put the board in download mode first (hold **BOOT** while plugging it in), and install esptool with `pip install esptool`.
 
@@ -332,7 +334,7 @@ esp32-s3-encrypted-vault/
 
 ### 🧩 Hardware & Apps
 
-- **🔌 LILYGO T-Dongle-S3 support** (builds; hardware validation pending); The same firmware builds for the T-Dongle-S3 USB stick through a per-board pin/display/LED layer, with a 16 KB write cache because the board has no PSRAM. CI already builds a flashable download for it. Still to do: hardware checks, a measured RAM budget, and release packages. See [`docs/T_DONGLE_S3.md`](docs/T_DONGLE_S3.md) and [`docs/ROADMAP_BOARDS_AND_ANDROID.md`](docs/ROADMAP_BOARDS_AND_ANDROID.md).
+- **🔌 LILYGO T-Dongle-S3 support** (first hardware checks passed; Bluetooth and long transfers pending); The same firmware builds for the T-Dongle-S3 USB stick through a per-board pin/display/LED layer, with a 16 KB write cache because the board has no PSRAM. CI already builds a flashable download for it. The 1.2.0 release image cannot enable the USB drive on this board (it runs out of internal RAM); the fix is on `main`. Still to do: Bluetooth and long-transfer checks, and release packages. See [`docs/T_DONGLE_S3.md`](docs/T_DONGLE_S3.md) and [`docs/ROADMAP_BOARDS_AND_ANDROID.md`](docs/ROADMAP_BOARDS_AND_ANDROID.md).
 - **📱 Android manager app**; Connect to, control and manage the vault from a phone instead of joining its Wi-Fi and opening a browser, including a way to recover the encrypted microSD card on another device if the board breaks. [Goals](docs/ROADMAP_BOARDS_AND_ANDROID.md#2-android-manager-app).
 
 ## 🤝 Contributing
