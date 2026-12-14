@@ -6,8 +6,10 @@ board is chosen when the firmware is built; one image runs on one board only.
 
 **Hardware status (one unit, 2026-12-13):** the screen, LED, Wi-Fi portal,
 unlock, SD card detection and the encrypted USB drive (create, mount in
-Windows, write, read back, eject) work. Bluetooth pairing, long transfers and
-power-cycle persistence have not been tested yet. The USB drive needs the
+Windows, write, read back, delete, eject) work, and files written before an
+unplug were read back after replugging. Transfers of many megabytes have not
+been measured yet. Bluetooth pairing has not been tested; it is not in use on
+this unit. The USB drive needs the
 internal-RAM fix in release 1.2.1: the 1.2.0 image boots and
 unlocks but cannot enable the drive on this board. Pins, the screen setup and
 the LED come from LILYGO's own documentation and examples, checked 2026-12-03:
