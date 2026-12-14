@@ -25,8 +25,41 @@ bool vault_storage_is_ready(void) { return s_ready; }
 void vault_storage_set_unavailable_reason(const char *reason) { if (reason) s_unavailable_reason = reason; }
 const char *vault_storage_unavailable_reason(void) { return s_ready ? NULL : s_unavailable_reason; }
 
-static vault_file_record_t s_index_records[VAULT_MAX_FILES];
+/* The decrypted file index, sized to the files it holds. A fixed table for
+ * VAULT_MAX_FILES took 40 KB of internal RAM whether or not any file existed,
+ * which a board without PSRAM cannot spare. */
+static vault_file_record_t *s_index_records = NULL;
+static size_t s_index_cap = 0;
 static size_t s_index_count = 0;
+
+static void index_clear(void) {
+    if (s_index_records) {
+        vault_secure_zero(s_index_records, s_index_cap * sizeof(*s_index_records));
+        free(s_index_records);
+    }
+    s_index_records = NULL;
+    s_index_cap = 0;
+    s_index_count = 0;
+}
+
+/* Make room for n records, keeping the current ones. Growing copies into a
+ * new zeroed table and erases the old one; realloc would leave a copy behind. */
+static bool index_reserve(size_t n) {
+    if (n <= s_index_cap) return true;
+    if (n > VAULT_MAX_FILES) return false;
+    size_t cap = n + 8;
+    if (cap > VAULT_MAX_FILES) cap = VAULT_MAX_FILES;
+    vault_file_record_t *grown = calloc(cap, sizeof(*grown));
+    if (!grown) return false;
+    if (s_index_records) {
+        memcpy(grown, s_index_records, s_index_count * sizeof(*grown));
+        vault_secure_zero(s_index_records, s_index_cap * sizeof(*s_index_records));
+        free(s_index_records);
+    }
+    s_index_records = grown;
+    s_index_cap = cap;
+    return true;
+}
 
 // Active upload session
 static bool s_upload_active = false;
@@ -155,8 +188,7 @@ static esp_err_t save_index(void) {
 }
 
 static esp_err_t load_index(void) {
-    s_index_count = 0;
-    memset(s_index_records, 0, sizeof(s_index_records));
+    index_clear();
 
     FILE *fp = fopen(VAULT_INDEX_PATH, "rb");
     if (!fp) {
@@ -193,8 +225,9 @@ static esp_err_t load_index(void) {
 
     if (count > 0) {
         size_t payload_len = count * sizeof(vault_file_record_t);
-        uint8_t *ciphertext = malloc(payload_len);
+        uint8_t *ciphertext = index_reserve(count) ? malloc(payload_len) : NULL;
         if (!ciphertext) {
+            index_clear();
             fclose(fp);
             return ESP_ERR_NO_MEM;
         }
@@ -220,6 +253,7 @@ static esp_err_t load_index(void) {
 
         if (err != ESP_OK) {
             ESP_LOGE(TAG, "Index authentication decryption failed!");
+            index_clear();
             return ESP_ERR_INVALID_STATE;
         }
         s_index_count = count;
@@ -382,8 +416,7 @@ void vault_storage_lock(void) {
     }
     s_download_active = false;
 
-    memset(s_index_records, 0, sizeof(s_index_records));
-    s_index_count = 0;
+    index_clear();
 
     ESP_LOGI(TAG, "Vault locked and session keys erased");
 }
@@ -587,6 +620,11 @@ esp_err_t vault_storage_upload_commit(const uint8_t *file_id) {
     if (existing_idx < 0) {
         if (s_index_count >= VAULT_MAX_FILES) {
             ESP_LOGE(TAG, "Vault file index full");
+            unlink(final_path);
+            return ESP_ERR_NO_MEM;
+        }
+        if (!index_reserve(s_index_count + 1)) {
+            ESP_LOGE(TAG, "No memory to grow the file index");
             unlink(final_path);
             return ESP_ERR_NO_MEM;
         }

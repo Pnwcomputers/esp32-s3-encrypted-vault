@@ -8,6 +8,31 @@ Dated sections before 1.0.0 record development history before the first release.
 
 ## [Unreleased]
 
+### Fixed: USB drive on the LILYGO T-Dongle-S3 (no PSRAM)
+First hardware test of the T-Dongle-S3 build (one unit, 2026-12-13). The 1.2.0
+image booted, showed its screen, served the Wi-Fi portal and unlocked, but
+**Enable SD card drive** failed for lack of internal RAM (`open_alloc_state`,
+about 29 KB free). After the changes below the drive opens, mounts in Windows
+in 10 to 30 seconds (30 GB volume, two connects), and writes, reads back and ejects cleanly.
+- **File index takes only the memory it needs.** The phone/desktop file list
+  was a fixed 40 KB table reserved at boot on every board. It is now allocated
+  to fit the files present, grows as files are added, and is still erased on
+  lock.
+- **T-Dongle build frees internal RAM.** Fewer Wi-Fi buffers, and the Wi-Fi,
+  FreeRTOS, ring-buffer, heap and screen-interrupt code runs from flash rather
+  than RAM. Idle free internal RAM rose to about 147 KB.
+- **Smaller SD staging buffer without PSRAM** (8 KiB instead of 32 KiB).
+- **Write cache reserved when the drive is connected, largest piece first.**
+  Without PSRAM the cache was requested at the first host write, by which time
+  no unbroken 33 KB block was left, so every write failed (`cache_alloc`). The
+  optional second cache for background commits is not allocated on this board.
+- **Known limits on this board:** about 33 KB of internal RAM is free with the
+  drive open for writing, read-ahead stays off in that state, and Bluetooth and
+  long transfers are untested. The Waveshare build is unchanged apart from the
+  file-index allocation.
+- **Docs:** T-Dongle hardware status and measured memory in
+  `docs/T_DONGLE_S3.md`; README notes the wait before Explorer shows the drive.
+
 ## [1.2.0] - 2026-12-13
 
 ### Docs: speed and stability recommendations

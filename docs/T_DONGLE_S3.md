@@ -4,8 +4,13 @@ The same vault firmware builds for the **LILYGO T-Dongle-S3** (the original
 model with the 0.96" screen) as well as the Waveshare ESP32-S3-LCD-1.47. The
 board is chosen when the firmware is built; one image runs on one board only.
 
-This port is **untested on hardware**. Pins, the screen setup and the LED come
-from LILYGO's own documentation and examples, checked 2026-12-03:
+**Hardware status (one unit, 2026-12-13):** the screen, LED, Wi-Fi portal,
+unlock, SD card detection and the encrypted USB drive (create, mount in
+Windows, write, read back, eject) work. Bluetooth pairing, long transfers and
+power-cycle persistence have not been tested yet. The USB drive needs the
+internal-RAM fix that landed after release 1.2.0: the 1.2.0 image boots and
+unlocks but cannot enable the drive on this board. Pins, the screen setup and
+the LED come from LILYGO's own documentation and examples, checked 2026-12-03:
 [product wiki](https://wiki.lilygo.cc/products/t-dongle-series/t-dongle-s3/),
 [examples repo](https://github.com/Xinyuan-LilyGO/T-Dongle-S3). Use disposable
 test data until the checks below pass.
@@ -41,7 +46,9 @@ Or `bash tools/build_wsl.sh --board tdongle-s3` (outputs to
 Waveshare board.
 
 `sdkconfig.defaults.tdongle_s3` turns PSRAM off, selects the board, shrinks the
-LVGL heap to 32 KB and adds the 12 px font for the small screen.
+LVGL heap to 32 KB and adds the 12 px font for the small screen. It also frees
+internal RAM for the USB drive: fewer Wi-Fi buffers, and the Wi-Fi, FreeRTOS,
+ring-buffer, heap and screen-interrupt code runs from flash instead of RAM.
 
 CI builds both boards in the `build` check and uploads two downloads:
 `esp32-vault-waveshare-s3-lcd-147-<commit>` and `esp32-vault-tdongle-s3-<commit>`.
@@ -87,9 +94,10 @@ plugging in. Flashing never touches the card.
 4. **Card:** the screen shows the card's free space. "SD card not detected"
    means the card or its pins; report it with the serial log.
 5. **USB drive:** press **Enable SD card drive**, copy a few files on, safely
-   eject, unplug, plug back in, unlock and compare them. This is the step most
-   likely to fail on this board (see the limits below); if it reports "USB
-   drive could not be opened", send the serial log.
+   eject, unplug, plug back in, unlock and compare them. Explorer took 10
+   to 30 seconds to show a new 30 GB drive. If it reports "USB drive could not be
+   opened", run `python tools/usb_diagnostics.py --port COMx` and send the
+   line it prints (`stage=` names the step that failed).
 6. **Bluetooth pairing:** the six-digit code shows on the screen.
 
 The serial log starts with `Booting ESP32 Vault on LILYGO T-Dongle-S3`.
@@ -101,8 +109,15 @@ The serial log starts with `Booting ESP32 Vault on LILYGO T-Dongle-S3`.
   copies will be noticeably slower than on the Waveshare board. Reads are
   unaffected by this.
 - **Tight internal RAM:** Wi-Fi, Bluetooth, the screen, USB and the drive all
-  share the chip's 512 KB internal RAM. The build fits, but the memory left
-  while everything runs hasn't been measured on hardware yet.
+  share the chip's 512 KB internal RAM. Measured on one unit with Bluetooth
+  off: about 147 KB free when locked and idle, and about 33 KB free (largest
+  block 15 KB) with a phone on the Wi-Fi, the vault unlocked and the drive
+  open for writing. That is enough to work but leaves little spare.
+- **No read-ahead while the drive is writable:** the write cache is reserved
+  when the drive is connected, and the memory left is below what read-ahead
+  needs, so reads are not sped up. Read-only mode leaves room for it.
+- **No background commits:** the second write cache is not allocated, so USB
+  writes pause briefly while each batch is committed to the card.
 - **Moving a card between boards:** a card unplugged from the Waveshare board
   in the middle of a large write can hold an unfinished write batch too big
   for the T-Dongle to replay. The T-Dongle then refuses to open the drive and
