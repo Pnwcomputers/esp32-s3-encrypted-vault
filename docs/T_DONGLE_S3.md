@@ -8,7 +8,7 @@ board is chosen when the firmware is built; one image runs on one board only.
 unlock, SD card detection and the encrypted USB drive (create, mount in
 Windows, write, read back, eject) work. Bluetooth pairing, long transfers and
 power-cycle persistence have not been tested yet. The USB drive needs the
-internal-RAM fix that landed after release 1.2.0: the 1.2.0 image boots and
+internal-RAM fix in release 1.2.1: the 1.2.0 image boots and
 unlocks but cannot enable the drive on this board. Pins, the screen setup and
 the LED come from LILYGO's own documentation and examples, checked 2026-12-03:
 [product wiki](https://wiki.lilygo.cc/products/t-dongle-series/t-dongle-s3/),

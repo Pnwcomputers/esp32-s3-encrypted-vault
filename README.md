@@ -60,7 +60,7 @@ Use disposable test data with the prototype. Compare commercial models using the
 | Encrypted USB-serial (CDC) file round-trips | ✅ Verified on hardware (0 B … 64 KiB, SHA-256 match) |
 | **Encrypted USB drive (MSC) on Windows** | ✅ Create + mount (FAT32) + read/write/delete verified |
 | Flashable firmware for both boards from CI | ✅ Built on every push and pull request |
-| LILYGO T-Dongle-S3 | ✅ Screen, LED, Wi-Fi portal, unlock and encrypted USB drive (create, mount, write, read back, eject) verified on one unit, 2026-12-13, with the internal-RAM fix on `main` after 1.2.0; ⏳ Bluetooth and long transfers not yet tested |
+| LILYGO T-Dongle-S3 | ✅ Screen, LED, Wi-Fi portal, unlock and encrypted USB drive (create, mount, write, read back, eject) verified on one unit, 2026-12-13, from release 1.2.1 on (1.2.0 cannot enable the drive on this board); ⏳ Bluetooth and long transfers not yet tested |
 | On-device durability: eject/remount, power-cycle, long transfers, max catalog | ⏳ Needs further exercise |
 | Device-bound keys, HTTPS, Secure Boot, signed updates, security review | ❌ Deferred (see Roadmap) |
 
@@ -166,7 +166,7 @@ esptool --chip esp32s3 --port YOUR_PORT write-flash \
   0x0 bootloader.bin 0x8000 partition-table.bin 0x10000 esp32_vault.bin
 ```
 
-Releases are tagged less often than `main` changes. Release 1.2.0 includes the recovery key, post-quantum Bluetooth unlock, per-device Wi-Fi password, USB read-ahead and T-Dongle-S3 support in the source. Anything listed under **Unreleased** in the [changelog](Logs/CHANGELOG.md) is only in CI downloads and local builds until the next release.
+Releases are tagged less often than `main` changes. Release 1.2.0 added the recovery key, post-quantum Bluetooth unlock, per-device Wi-Fi password, USB read-ahead and T-Dongle-S3 support in the source; 1.2.1 makes the encrypted USB drive work on the T-Dongle-S3. Anything listed under **Unreleased** in the [changelog](Logs/CHANGELOG.md) is only in CI downloads and local builds until the next release.
 
 Unplug and replug to boot. Images contain no settings, so the device makes a new random Wi-Fi password and shows it on the screen. Flashing doesn't touch the microSD card. If you update the firmware, update the Android app too: older app versions can't use the new Bluetooth unlock.
 
@@ -334,7 +334,7 @@ esp32-s3-encrypted-vault/
 
 ### 🧩 Hardware & Apps
 
-- **🔌 LILYGO T-Dongle-S3 support** (first hardware checks passed; Bluetooth and long transfers pending); The same firmware builds for the T-Dongle-S3 USB stick through a per-board pin/display/LED layer, with a 16 KB write cache because the board has no PSRAM. CI already builds a flashable download for it. The 1.2.0 release image cannot enable the USB drive on this board (it runs out of internal RAM); the fix is on `main`. Still to do: Bluetooth and long-transfer checks, and release packages. See [`docs/T_DONGLE_S3.md`](docs/T_DONGLE_S3.md) and [`docs/ROADMAP_BOARDS_AND_ANDROID.md`](docs/ROADMAP_BOARDS_AND_ANDROID.md).
+- **🔌 LILYGO T-Dongle-S3 support** (first hardware checks passed; Bluetooth and long transfers pending); The same firmware builds for the T-Dongle-S3 USB stick through a per-board pin/display/LED layer, with a 16 KB write cache because the board has no PSRAM. CI already builds a flashable download for it. The 1.2.0 release image cannot enable the USB drive on this board (it runs out of internal RAM); 1.2.1 fixes that. Still to do: Bluetooth and long-transfer checks, and release packages. See [`docs/T_DONGLE_S3.md`](docs/T_DONGLE_S3.md) and [`docs/ROADMAP_BOARDS_AND_ANDROID.md`](docs/ROADMAP_BOARDS_AND_ANDROID.md).
 - **📱 Android manager app**; Connect to, control and manage the vault from a phone instead of joining its Wi-Fi and opening a browser, including a way to recover the encrypted microSD card on another device if the board breaks. [Goals](docs/ROADMAP_BOARDS_AND_ANDROID.md#2-android-manager-app).
 
 ## 🤝 Contributing

@@ -8,6 +8,8 @@ Dated sections before 1.0.0 record development history before the first release.
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-13
+
 ### Fixed: USB drive on the LILYGO T-Dongle-S3 (no PSRAM)
 First hardware test of the T-Dongle-S3 build (one unit, 2026-12-13). The 1.2.0
 image booted, showed its screen, served the Wi-Fi portal and unlocked, but
