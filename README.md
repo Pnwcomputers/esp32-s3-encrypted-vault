@@ -75,6 +75,7 @@ Use disposable test data with the prototype. Compare commercial models using the
 | 4 | `main.c` (S-1) | `nvs_flash_init()` aborted boot on a blank/version-changed NVS. | Erase-once-and-retry so a fresh chip recovers. |
 | 5 | `desktop/` (L-2, L-3) | CLI crashed on malformed device responses; download didn't bind the returned `file_id` to the request. | Graceful error handling + skip bad `ls` records; verify the device returned the requested file. |
 | 6 | `sdkconfig.defaults` | With Wi-Fi, LVGL, TinyUSB and the web server running, only about 6 KB of internal RAM was free on the Waveshare board, too little for the drive-creation task; **Enable SD card drive** could fail with *"USB drive could not be opened."* | Wi-Fi/LwIP buffers, the Bluetooth host, LVGL and allocations of 4 KB or more now use PSRAM. About 72 KB of internal RAM stays free with the drive mounted. |
+| 7 | `vault_storage.c`, `vault_drive.c`, `sdkconfig.defaults.tdongle_s3` | On the T-Dongle-S3 (no PSRAM) the encrypted USB drive could not be opened for lack of internal RAM, and once it opened every write failed because no unbroken 33 KB block was left for the write cache. | The file index is allocated to fit instead of a fixed 40 KB table, the T-Dongle build moves Wi-Fi/FreeRTOS code out of RAM and uses fewer Wi-Fi buffers, and the write cache is reserved when the drive is connected, largest piece first. Released in 1.2.1. |
 
 A full multi-dimension code + security review is in [`docs/CODE_REVIEW.md`](docs/CODE_REVIEW.md).
 
@@ -145,7 +146,7 @@ Each image runs on one board only, so pick the download for yours:
 | Board | CI download (current `main`) | GitHub release |
 |-------|------------------------------|----------------|
 | Waveshare ESP32-S3-LCD-1.47 | `esp32-vault-waveshare-s3-lcd-147-<commit>` | ✅ |
-| LILYGO T-Dongle-S3 | `esp32-vault-tdongle-s3-<commit>` | ❌ not packaged yet |
+| LILYGO T-Dongle-S3 | `esp32-vault-tdongle-s3-<commit>` | ✅ from 1.2.1: one merged image, `esp32-vault-tdongle-s3-v<version>-merged.bin` |
 
 > ⏱️ **The drive takes a while to appear the first time.** After you press **Enable SD card drive**, Windows reads the drive's file table over the USB Full-Speed link (about 1 MB/s) before Explorer shows it. Measured: 10 to 30 seconds for a new 30 GB drive on the T-Dongle-S3 (two connects). A drive created by older firmware (4 KiB clusters) has a much larger file table and takes longer. This happens at every connect, not only the first; see [`docs/PERFORMANCE.md`](docs/PERFORMANCE.md).
 
@@ -159,12 +160,20 @@ esptool --chip esp32s3 --port YOUR_PORT write-flash 0x0 merged-binary.bin
 
 The merged image also clears saved settings. To update and keep them, write only the application: `esptool --chip esp32s3 --port YOUR_PORT write-flash 0x10000 esp32_vault.bin`. Each download also has `BOARD.txt` and the `sdkconfig.built` it was made from.
 
-**From a release (Waveshare only).** Download the assets from the [latest release](https://github.com/Pnwcomputers/esp32-s3-encrypted-vault/releases/latest), check them with `sha256sum -c SHA256SUMS`, then:
+**From a release, Waveshare board.** Download the assets from the [latest release](https://github.com/Pnwcomputers/esp32-s3-encrypted-vault/releases/latest), check them with `sha256sum -c SHA256SUMS`, then:
 
 ```sh
 esptool --chip esp32s3 --port YOUR_PORT write-flash \
   0x0 bootloader.bin 0x8000 partition-table.bin 0x10000 esp32_vault.bin
 ```
+
+**From a release, T-Dongle-S3 (1.2.1 or later).** Download `esp32-vault-tdongle-s3-v<version>-merged.bin` and its `.sha256` file from the same release page, compare the checksum (`sha256sum -c esp32-vault-tdongle-s3-v<version>-merged.bin.sha256`, or `Get-FileHash` on Windows), then write the single image. This also clears saved settings:
+
+```sh
+esptool --chip esp32s3 --port YOUR_PORT write-flash 0x0 esp32-vault-tdongle-s3-v<version>-merged.bin
+```
+
+Do not use 1.2.0 on the T-Dongle-S3: it cannot enable the encrypted USB drive there.
 
 Releases are tagged less often than `main` changes. Release 1.2.0 added the recovery key, post-quantum Bluetooth unlock, per-device Wi-Fi password, USB read-ahead and T-Dongle-S3 support in the source; 1.2.1 makes the encrypted USB drive work on the T-Dongle-S3. Anything listed under **Unreleased** in the [changelog](Logs/CHANGELOG.md) is only in CI downloads and local builds until the next release.
 
@@ -287,7 +296,7 @@ esp32-s3-encrypted-vault/
 ├── desktop/                       # Python CLI + GUI + protocol
 ├── tests/                         # Python + native (ASan/UBSan) regressions
 ├── tools/build_wsl.sh             # Reproducible isolated target build (--board tdongle-s3)
-├── tools/package_firmware.py      # GitHub release packager (Waveshare)
+├── tools/package_firmware.py      # GitHub release packager (Waveshare; T-Dongle image is attached separately)
 ├── tools/usb_diagnostics.py       # Read USB drive speed/latency counters
 ├── tools/verify_sd_encryption.py  # Check a removed card holds only ciphertext
 ├── docs/                          # Threat model, protocol, validation, etc.
