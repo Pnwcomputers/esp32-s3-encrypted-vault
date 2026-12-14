@@ -13,7 +13,7 @@ First hardware test of the T-Dongle-S3 build (one unit, 2026-12-13). The 1.2.0
 image booted, showed its screen, served the Wi-Fi portal and unlocked, but
 **Enable SD card drive** failed for lack of internal RAM (`open_alloc_state`,
 about 29 KB free). After the changes below the drive opens, mounts in Windows
-in about 30 seconds (30 GB volume), and writes, reads back and ejects cleanly.
+in 10 to 30 seconds (30 GB volume, two connects), and writes, reads back and ejects cleanly.
 - **File index takes only the memory it needs.** The phone/desktop file list
   was a fixed 40 KB table reserved at boot on every board. It is now allocated
   to fit the files present, grows as files are added, and is still erased on

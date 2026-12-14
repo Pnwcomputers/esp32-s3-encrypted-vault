@@ -147,7 +147,7 @@ Each image runs on one board only, so pick the download for yours:
 | Waveshare ESP32-S3-LCD-1.47 | `esp32-vault-waveshare-s3-lcd-147-<commit>` | ✅ |
 | LILYGO T-Dongle-S3 | `esp32-vault-tdongle-s3-<commit>` | ❌ not packaged yet |
 
-> ⏱️ **The drive takes a while to appear the first time.** After you press **Enable SD card drive**, Windows reads the drive's file table over the USB Full-Speed link (about 1 MB/s) before Explorer shows it. Measured: about 30 seconds for a new 30 GB drive on the T-Dongle-S3. A drive created by older firmware (4 KiB clusters) has a much larger file table and takes longer. This happens at every connect, not only the first; see [`docs/PERFORMANCE.md`](docs/PERFORMANCE.md).
+> ⏱️ **The drive takes a while to appear the first time.** After you press **Enable SD card drive**, Windows reads the drive's file table over the USB Full-Speed link (about 1 MB/s) before Explorer shows it. Measured: 10 to 30 seconds for a new 30 GB drive on the T-Dongle-S3 (two connects). A drive created by older firmware (4 KiB clusters) has a much larger file table and takes longer. This happens at every connect, not only the first; see [`docs/PERFORMANCE.md`](docs/PERFORMANCE.md).
 
 Put the board in download mode first (hold **BOOT** while plugging it in), and install esptool with `pip install esptool`.
 

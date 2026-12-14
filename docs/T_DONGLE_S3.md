@@ -94,8 +94,8 @@ plugging in. Flashing never touches the card.
 4. **Card:** the screen shows the card's free space. "SD card not detected"
    means the card or its pins; report it with the serial log.
 5. **USB drive:** press **Enable SD card drive**, copy a few files on, safely
-   eject, unplug, plug back in, unlock and compare them. Explorer took about
-   30 seconds to show a new 30 GB drive. If it reports "USB drive could not be
+   eject, unplug, plug back in, unlock and compare them. Explorer took 10
+   to 30 seconds to show a new 30 GB drive. If it reports "USB drive could not be
    opened", run `python tools/usb_diagnostics.py --port COMx` and send the
    line it prints (`stage=` names the step that failed).
 6. **Bluetooth pairing:** the six-digit code shows on the screen.
