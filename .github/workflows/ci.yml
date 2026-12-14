@@ -8,8 +8,52 @@ on:
 # Job names are the check names that main's branch rules require:
 # build, test and lint. Renaming a job breaks merging until the rule changes.
 jobs:
+  # A pull request that changes only documentation (Markdown files, docs/ or
+  # Logs/) skips the firmware build and host tests. A job skipped by `if`
+  # reports Success, so the required checks still pass; a path filter on the
+  # workflow would leave them pending and block the merge instead. Pushes
+  # (main, develop) always run everything, so every main commit keeps its
+  # firmware artifacts. If this job fails, build and test still run.
+  changes:
+    name: changes
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.filter.outputs.code }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Decide whether build and test are needed
+        id: filter
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ "$EVENT" != pull_request ]; then
+            echo "Not a pull request: build and test run."
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # HEAD is the PR merged onto its base, so this lists the PR's files.
+          files="$(git diff --name-only "$BASE" HEAD)" || files=""
+          if [ -z "$files" ]; then
+            echo "Could not list changed files: build and test run."
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          printf 'Changed files:\n%s\n' "$files"
+          code="$(printf '%s\n' "$files" | grep -Ev '\.md$|^docs/|^Logs/' || true)"
+          if [ -n "$code" ]; then
+            printf 'Not documentation only:\n%s\n' "$code"
+            echo "code=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Documentation only: build and test are skipped."
+            echo "code=false" >> "$GITHUB_OUTPUT"
+          fi
   host-regressions:
     name: test
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -47,6 +91,8 @@ jobs:
           fi
   firmware:
     name: build
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

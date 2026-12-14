@@ -8,6 +8,15 @@ Dated sections before 1.0.0 record development history before the first release.
 
 ## [Unreleased]
 
+### CI: documentation-only pull requests skip the firmware build and tests
+- A new `changes` job checks a pull request's files. When every changed file
+  is Markdown or under `docs/` or `Logs/`, the `build` and `test` jobs are
+  skipped, which GitHub reports as passing, so the required checks are met
+  without waiting for both firmware images to compile. `lint` still runs.
+- Pushes to `main` and `develop` always build and test, so every `main`
+  commit still has firmware artifacts. If the `changes` job fails, `build`
+  and `test` run as before.
+
 ### Docs: README checked against 1.2.1
 - Python regression count is 25 (adds the USB-diagnostics capture checks).
 - Background write commits and the second write cache are Waveshare-only;
