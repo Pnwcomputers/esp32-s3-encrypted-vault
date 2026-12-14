@@ -127,4 +127,7 @@ The serial log starts with `Booting ESP32 Vault on LILYGO T-Dongle-S3`.
   prefix, no blank lines). A long SD error message may be cut off; the full
   text is on the web page.
 - The GitHub release packager (`tools/package_firmware.py`) is still
-  Waveshare-only; T-Dongle images come from the CI download or a local build.
+  Waveshare-only. From 1.2.1 each release also carries one T-Dongle image,
+  `esp32-vault-tdongle-s3-v<version>-merged.bin`, with a `.sha256` file; flash
+  it at `0x0` exactly like `merged-binary.bin` below. The CI download and a
+  local build give the same image plus the separate files.
