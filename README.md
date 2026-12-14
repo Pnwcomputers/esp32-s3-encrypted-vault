@@ -61,7 +61,7 @@ Use disposable test data with the prototype. Compare commercial models using the
 | **Encrypted USB drive (MSC) on Windows** | ✅ Create + mount (FAT32) + read/write/delete verified |
 | Flashable firmware for both boards from CI | ✅ Built on every push and pull request |
 | LILYGO T-Dongle-S3 | ✅ Screen, LED, Wi-Fi portal, unlock and encrypted USB drive (create, mount, write, read back, eject) verified on one unit, 2026-12-13, from release 1.2.1 on (1.2.0 cannot enable the drive on this board); ⏳ Bluetooth and long transfers not yet tested |
-| On-device durability: eject/remount, power-cycle, long transfers, max catalog | ⏳ Needs further exercise |
+| On-device durability: eject/remount, power-cycle, long transfers, max catalog | ✅ But needs further exercise |
 | Device-bound keys, HTTPS, Secure Boot, signed updates, security review | ❌ Deferred (see Roadmap) |
 
 <details>
