@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/esp32vaultlogo.jpg" alt="Self-Hosted, Offline Encrypted USB Storage for the Waveshare ESP32-S3-LCD-1.47." width="600"/>
+  <img src="assets/esp32vaultlogo.jpg" alt="Self-Hosted, Offline Encrypted USB Storage for the ESP32-S3." width="600"/>
 </p>
 
 # 🔐 ESP32-S3 Encrypted Vault Drive *via MicroSD Card*
@@ -23,7 +23,7 @@ Need more space?
 Swap in a bigger card. 
 The firmware is open source (MIT), so you can read exactly how your data is protected.
 
-Development firmware for the [**Waveshare ESP32-S3-LCD-1.47**](https://a.co/d/0b47s5Qs) (specifically the USB-A thumb-drive form factor) that turns a plain microSD card into an encrypted vault. The card holds only AES-256-GCM ciphertext. The device hosts its own Wi-Fi access point and web portal; after you unlock there, the ESP32 exposes the decrypted volume to the host computer as a real USB drive, decrypting and encrypting every block on the fly. No router, no internet, no buttons, no touch input. The same firmware also builds for the [**LILYGO T-Dongle-S3**](docs/T_DONGLE_S3.md) USB stick, which is not yet tested on hardware.
+Development firmware for the [**Waveshare ESP32-S3-LCD-1.47**](https://a.co/d/0b47s5Qs) (specifically the USB-A thumb-drive form factor) that turns a plain microSD card into an encrypted vault. The card holds only AES-256-GCM ciphertext. The device hosts its own Wi-Fi access point and web portal; after you unlock there, the ESP32 exposes the decrypted volume to the host computer as a real USB drive, decrypting and encrypting every block on the fly. No router, no internet, no buttons, no touch input. The same firmware also builds for the [**LILYGO T-Dongle-S3**](docs/T_DONGLE_S3.md) USB stick.
 
 > ⚠️ **This is a development build for disposable test data.** The ESP-IDF 5.5.5 target build is clean, the host regression suite passes, and the encrypted USB drive has been verified creating, mounting (FAT32), reading and writing on real Windows. Device-bound keys, authenticated transport, Secure Boot/flash encryption and an independent security review are **not** done; see [Security Model & Limits](#️-security-model--limits).
 
@@ -37,7 +37,7 @@ Commercial encrypted USB drives work well, but they're expensive, their capacity
 
 | | **This project** | Typical hardware-encrypted flash drive |
 |---|---|---|
-| **Cost Estimate(s)** | **$25** ESP32-S3 LCD + microSD Card | $150 - $250 +/- |
+| **Cost Estimate(s)** | **$25** ESP32-S3 device + FAT32 capable microSD Card | $150 - $250 +/- |
 | **Bigger capacity** | Buy a bigger microSD card | Buy a new, pricier drive |
 | **Encryption** | AES-256-GCM, done on the ESP32 | AES-256 (usually XTS), done in the drive |
 | **Unlock** | Phone/browser over the device's own Wi-Fi | Physical keypad on the drive |
