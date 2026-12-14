@@ -8,6 +8,16 @@ Dated sections before 1.0.0 record development history before the first release.
 
 ## [Unreleased]
 
+### Docs: README checked against 1.2.1
+- Python regression count is 25 (adds the USB-diagnostics capture checks).
+- Background write commits and the second write cache are Waveshare-only;
+  the T-Dongle-S3 commits inline. USB read-ahead listed as a feature with
+  its window per board.
+- Build defaults list the `-O2` speed-optimized build and QIO flash;
+  `tools/usb_diagnostics.py` described as a capture tool; footer notes the
+  first T-Dongle-S3 hardware checks. The T-Dongle-S3 roadmap item notes that
+  releases from 1.2.1 already attach its merged image.
+
 ## [1.2.1] - 2026-12-13
 
 ### Fixed: USB drive on the LILYGO T-Dongle-S3 (no PSRAM)
