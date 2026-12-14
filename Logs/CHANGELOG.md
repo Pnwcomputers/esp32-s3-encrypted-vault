@@ -15,7 +15,8 @@ Dated sections before 1.0.0 record development history before the first release.
   its window per board.
 - Build defaults list the `-O2` speed-optimized build and QIO flash;
   `tools/usb_diagnostics.py` described as a capture tool; footer notes the
-  first T-Dongle-S3 hardware checks.
+  first T-Dongle-S3 hardware checks. The T-Dongle-S3 roadmap item notes that
+  releases from 1.2.1 already attach its merged image.
 
 ## [1.2.1] - 2026-12-13
 
