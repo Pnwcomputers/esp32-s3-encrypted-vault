@@ -17,19 +17,22 @@ security-enabled experimental bootloader on an ordinary user device.
 | 4: production policy | Explicit enrollment, AP/BLE/USB policy, redacted logging and lifecycle | Both hardware variants and negative tests |
 | 5: manufacturing | Repeatable authorized provisioning and per-unit evidence | Separate sacrificial units; independent review before release |
 
-Stages are dependencies, not claims of completion. Stage 0 in this branch
+Stages are dependencies, not claims of completion. The reversible signed-app lab may use ESP-IDF signed-app verification without hardware Secure Boot; this does not defend against replacement of the verifier itself. Stage 0 in this branch
 removes startup auto-erase, refuses unexpected retry-state read errors, and
-latches authentication closed on detected retry write errors. A reset may
-still restore the last successfully committed value; an attempt is currently
-recorded after verification. This is NOT an atomic pre-attempt budget or
-rollback-resistant storage. Already-authorized sessions are not forcibly
-revoked on a retry-write fault; new sessions/exports are refused on that
-fault. Existing settings fallback logic and missing retry-record compatibility
+latches authentication closed on detected retry write errors. The shared
+runtime now durably reserves an attempt before credential verification in
+web, settings/recovery and BLE paths; interruption after a successful
+reservation consumes it. Successful authentication clears the reservation
+only after a successful persistence operation. A newly created vault does
+not clear the prior budget. This is not rollback-resistant storage, and
+hardware power-cut testing is still required. Already-authorized sessions
+are not forcibly revoked on a retry-write fault; new credential-derived
+sessions/exports are refused. Existing settings fallback logic and missing retry-record compatibility
 are not acceptable for enrolled production units.
 
 ## Boot, partitions and update design
 
-Use the ESP-IDF 5.5.5 Secure Boot v2 implementation and its signed application
+Use the ESP-IDF 5.5.5 Secure Boot v2 implementation (RSA-3072/PSS) and its signed application
 format; the ROM authenticates the bootloader, which authenticates applications.
 Use the vendor-supported release flash encryption mode with a unique
 device-generated key; choose NVS encryption separately. For the first candidate,
@@ -69,7 +72,7 @@ requiring user secrets or exporting plaintext. Mark valid only after health
 checks; otherwise roll back to an eligible signed previous image. Test with
 and without a card. No destructive schema migration before acceptance.
 Use anti-rollback security version for security epochs, not every release.
-Its eFuse budget is finite. Increasing the version can make the previous
+Its ESP32-S3 eFuse security-version field has at most 16 bits in the cited SDK; do not spend it on every release. Increasing the version can make the previous
 slot ineligible; stage a reviewed fallback at the new epoch and test the
 specific interruption windows before raising the floor. A/B rollback cannot
 recover both invalid slots or a broken bootloader. If no independently
