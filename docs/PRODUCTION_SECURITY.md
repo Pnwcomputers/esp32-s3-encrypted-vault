@@ -59,7 +59,7 @@ as measured requirements.
 Do not use the development browser-flasher offsets for this layout. Neither
 the development defaults nor CI/release packager is switched to this table.
 
-Candidate release profile: separate build directory/config; secure boot v2,
+The separate [hardware configuration contract](HARDWARE_SECURITY_CONFIGURATION.md) defines and checks the proposed exact SDK symbols without activating them. Candidate release profile: separate build directory/config; secure boot v2,
 external signing, release encryption, encrypted NVS, rollback enabled,
 production logging and core dumps disabled, JTAG disabled. The ROM download
 policy is deliberately undecided until recovery testing: disabling download
