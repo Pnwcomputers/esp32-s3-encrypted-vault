@@ -60,6 +60,8 @@ and flash replay remain unresolved.
 
 ## Migration and snapshot policy
 
+The [read-only migration preflight](MIGRATION_PREFLIGHT.md) compares encrypted backup trees before migration. It does not authenticate or decrypt the data.
+
 | Scenario | Required treatment |
 | --- | --- |
 | Routine credential change, no suspected compromise | Rewrap may be acceptable under stated threat model; old wrappers remain valid against old ciphertext encrypted with that DEK |
