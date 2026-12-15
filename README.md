@@ -77,7 +77,7 @@ Use disposable test data with the prototype. Compare commercial models using the
 | 1 | `sdkconfig.defaults`, `vault_drive.c` | 8 MB PSRAM was disabled, so the whole stack (Wi-Fi + LVGL + TinyUSB + HTTP) competed for ~512 KB internal SRAM and the USB drive's ~32 KB working allocation failed; **Enable SD card drive** always reported *"USB drive could not be opened."* | Enabled octal PSRAM and allocate the drive state from it at runtime (internal fallback; nothing static). Drive now mounts in Windows as a 57.8 GB FAT32 volume. |
 | 2 | `vault_web.c` (L-1) | Current & new credentials left un-zeroed on `change_pin` error paths. | Scrub credentials and request body on **every** exit path. |
 | 3 | `cdc_protocol.c` (L-4) | Unchecked `xRingbufferSend` could silently drop received bytes under backpressure. | Apply brief backpressure and log overflow instead of a silent drop. |
-| 4 | `main.c` (S-1) | `nvs_flash_init()` aborted boot on a blank/version-changed NVS. | Erase-once-and-retry so a fresh chip recovers. |
+| 4 | `main.c` (S-1) | `nvs_flash_init()` aborted boot on a blank/version-changed NVS. | Earlier development builds erased once and retried; startup now preserves NVS on errors and stops before enabling services. |
 | 5 | `desktop/` (L-2, L-3) | CLI crashed on malformed device responses; download didn't bind the returned `file_id` to the request. | Graceful error handling + skip bad `ls` records; verify the device returned the requested file. |
 | 6 | `sdkconfig.defaults` | With Wi-Fi, LVGL, TinyUSB and the web server running, only about 6 KB of internal RAM was free on the Waveshare board, too little for the drive-creation task; **Enable SD card drive** could fail with *"USB drive could not be opened."* | Wi-Fi/LwIP buffers, the Bluetooth host, LVGL and allocations of 4 KB or more now use PSRAM. About 72 KB of internal RAM stays free with the drive mounted. |
 | 7 | `vault_storage.c`, `vault_drive.c`, `sdkconfig.defaults.tdongle_s3` | On the T-Dongle-S3 (no PSRAM) the encrypted USB drive could not be opened for lack of internal RAM, and once it opened every write failed because no unbroken 33 KB block was left for the write cache. | The file index is allocated to fit instead of a fixed 40 KB table, the T-Dongle build moves Wi-Fi/FreeRTOS code out of RAM and uses fewer Wi-Fi buffers, and the write cache is reserved when the drive is connected, largest piece first. Released in 1.2.1. |
@@ -257,6 +257,9 @@ See [validation results](docs/VALIDATION.md) and the [remaining hardware checks]
 | Encrypted USB drive | [`docs/USB_DRIVE.md`](docs/USB_DRIVE.md) |
 | Best speed & stability: setup recommendations | [`docs/PERFORMANCE.md`](docs/PERFORMANCE.md) |
 | Certification & tamper resistance | [Roadmap](docs/CERTIFICATION_AND_TAMPER_RESISTANCE.md) |
+| Production boot, update and recovery design | [Production security](docs/PRODUCTION_SECURITY.md) |
+| Device key binding and media migration | [Design proposal](docs/DEVICE_KEY_MIGRATION.md) |
+| Production access and acceptance tests | [Hardware evidence plan](docs/PRODUCTION_ACCEPTANCE.md) |
 | More boards & Android manager app | [Roadmap](docs/ROADMAP_BOARDS_AND_ANDROID.md) |
 | Android Bluetooth unlock | [Android app](android/README.md) |
 | Post-quantum posture & BLE unlock format | [`docs/POST_QUANTUM.md`](docs/POST_QUANTUM.md) |
