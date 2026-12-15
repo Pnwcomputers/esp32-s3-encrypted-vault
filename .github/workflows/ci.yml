@@ -104,7 +104,11 @@ jobs:
           target: esp32s3
           path: firmware
           # merge-bin writes build/merged-binary.bin: one file to flash at 0x0.
-          command: idf.py build && idf.py merge-bin
+          command: >-
+            python "$IDF_PATH/components/partition_table/gen_esp32part.py"
+            --offset 0x10000 --flash-size 16MB --secure v2
+            partitions.production.proposed.csv /tmp/vault-proposed-partitions.bin &&
+            idf.py build && idf.py merge-bin
       - name: Compile LILYGO T-Dongle-S3 firmware
         uses: espressif/esp-idf-ci-action@v1
         with:
