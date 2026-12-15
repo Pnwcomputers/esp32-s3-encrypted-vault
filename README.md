@@ -156,7 +156,9 @@ Each image runs on one board only, so pick the download for yours:
 
 > ⏱️ **The drive takes a while to appear the first time.** After you press **Enable SD card drive**, Windows reads the drive's file table over the USB Full-Speed link (about 1 MB/s) before Explorer shows it. Measured: 10 to 30 seconds for a new 30 GB drive on the T-Dongle-S3 (two connects). A drive created by older firmware (4 KiB clusters) has a much larger file table and takes longer. This happens at every connect, not only the first; see [`docs/PERFORMANCE.md`](docs/PERFORMANCE.md).
 
-Put the board in download mode first (hold **BOOT** while plugging it in), and install esptool with `pip install esptool`.
+**Browser-based flashing (no Python or ESP-IDF required).** Use [Spacehuhn ESP Web Tool](https://esptool.spacehuhn.com/), [Espressif ESP Tool](https://espressif.github.io/esptool-js/) or [Adafruit WebSerial ESPTool](https://adafruit.github.io/Adafruit_WebSerial_ESPTool/) in desktop Chrome or Edge. See the [step-by-step web flashing guide](docs/WEB_FLASHING.md) for board-specific downloads, checksums, BOOT mode, flash offsets and safe updates. A merged image goes at `0x0` and resets settings; a compatible application-only update goes at `0x10000` without erase-all. Browser flashing on these physical boards is not yet verified.
+
+**Command-line flashing.** Put the board in download mode first (hold **BOOT** while plugging it in), and install esptool with `pip install esptool`.
 
 **From CI (newest code, both boards).** Every build of `main` produces a download per board. Open the [Actions tab](https://github.com/Pnwcomputers/esp32-s3-encrypted-vault/actions/workflows/ci.yml?query=branch%3Amain), pick the newest successful **Vault checks** run, and download your board's file under **Artifacts** (you need to be signed in to GitHub). Unzip it, check it with `sha256sum -c SHA256SUMS`, then flash the whole image:
 
@@ -249,6 +251,7 @@ See [validation results](docs/VALIDATION.md) and the [remaining hardware checks]
 | Topic | Document |
 |-------|----------|
 | Installation & build | [`docs/INSTALLATION.md`](docs/INSTALLATION.md) |
+| Browser-based firmware flashing | [`docs/WEB_FLASHING.md`](docs/WEB_FLASHING.md) |
 | Device settings & HTTP API | [`docs/CONFIGURATION.md`](docs/CONFIGURATION.md) |
 | Encrypted USB drive | [`docs/USB_DRIVE.md`](docs/USB_DRIVE.md) |
 | Best speed & stability: setup recommendations | [`docs/PERFORMANCE.md`](docs/PERFORMANCE.md) |
