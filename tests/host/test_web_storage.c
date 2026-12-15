@@ -171,12 +171,12 @@ int main(void) {
  extern int host_retry_open_error, host_retry_read_error, host_nvs_commit_error;
  host_retry_open_error=ESP_FAIL;
  assert(vault_runtime_init()==ESP_FAIL && vault_runtime_auth_fault());
- host_retry_open_error=0;host_retry_read_error=ESP_FAIL;
- assert(vault_runtime_init()==ESP_FAIL && !vault_runtime_auth_allowed());
+ host_retry_open_error=0;host_retry_read_error=ESP_ERR_NVS_TYPE_MISMATCH;
+ assert(vault_runtime_init()==ESP_ERR_NVS_TYPE_MISMATCH && !vault_runtime_auth_allowed());
  host_retry_read_error=0;
  assert(vault_runtime_init()==ESP_OK && vault_runtime_auth_allowed());
  // IDF writes during nvs_set; inject a later commit API error independently.
- host_nvs_commit_error=ESP_FAIL;
+ host_nvs_commit_error=ESP_ERR_NVS_INVALID_HANDLE;
  assert(!vault_runtime_auth_begin() && host_u16==1 && vault_runtime_auth_fault());
  host_nvs_commit_error=0;
  assert(vault_runtime_init()==ESP_OK && !vault_runtime_auth_allowed());
