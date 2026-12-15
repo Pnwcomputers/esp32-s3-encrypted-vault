@@ -259,6 +259,7 @@ See [validation results](docs/VALIDATION.md) and the [remaining hardware checks]
 | Certification & tamper resistance | [Roadmap](docs/CERTIFICATION_AND_TAMPER_RESISTANCE.md) |
 | Production boot, update and recovery design | [Production security](docs/PRODUCTION_SECURITY.md) |
 | Reversible signed OTA laboratory | [OTA lab](docs/OTA_LAB.md) |
+| Security development continuation | [Implementation roadmap](docs/ROADMAP_SECURITY_DEVELOPMENT.md) |
 | Device key binding and media migration | [Design proposal](docs/DEVICE_KEY_MIGRATION.md) |
 | Production access and acceptance tests | [Hardware evidence plan](docs/PRODUCTION_ACCEPTANCE.md) |
 | More boards & Android manager app | [Roadmap](docs/ROADMAP_BOARDS_AND_ANDROID.md) |
@@ -345,6 +346,8 @@ esp32-s3-encrypted-vault/
 - **🔌 Transport robustness**; Harden overlapping Wi-Fi/USB operations, USB disconnect mid-transfer, and idle-lock interactions with in-flight writes.
 
 ### 🔒 Security
+
+See the [security development continuation roadmap](docs/ROADMAP_SECURITY_DEVELOPMENT.md) for the current checkpoint, next implementation sequence, and software versus physical verification gates.
 
 - **🧬 Device-bound key derivation**; Mix an eFuse-held device secret into the KDF so a copied card is not offline-guessable, and gate reads to the physical device.
 - **🧮 Stronger / upgradable KDF**; Higher PBKDF2 cost or a memory-hard function (e.g. Argon2), with versioned on-card format migration.
