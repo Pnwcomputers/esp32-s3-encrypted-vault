@@ -28,7 +28,7 @@ Development firmware for the [**Waveshare ESP32-S3-LCD-1.47**](https://a.co/d/0b
 <p align="center">
   <img src="assets/vault-unlocked.webp" alt="ESP32-S3 Encrypted Vault Drive prototype connected over USB, with the LCD showing VAULT UNLOCKED and free storage" width="700"/>
 </p>
-<p align="center"><em>Real hardware prototype in its unlocked state, showing available storage and the illuminated enclosure.</em></p>
+<p align="center"><em>Actual flashed device in its unlocked state, showing available storage and the illuminated enclosure.</em></p>
 
 > ⚠️ **This is a development build for disposable test data.** The ESP-IDF 5.5.5 target build is clean, the host regression suite passes, and the encrypted USB drive has been verified creating, mounting (FAT32), reading and writing on real Windows. Device-bound keys, authenticated transport, Secure Boot/flash encryption and an independent security review are **not** done; see [Security Model & Limits](#️-security-model--limits).
 
