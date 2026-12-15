@@ -159,7 +159,7 @@ int main(void) {
  host_time+=3000000;
  assert(vault_runtime_auth_begin() && host_u16==2);
  assert(vault_runtime_auth_result(true) && host_u16==0);
- // Failure clearing a reservation denies success and retains the committed count.
+ // Failure writing success state denies success and retains the last written count.
  assert(vault_runtime_auth_begin() && host_u16==1);
  host_commit_fail=1;
  assert(!vault_runtime_auth_result(true) && vault_runtime_auth_fault());
@@ -167,13 +167,32 @@ int main(void) {
  assert(vault_runtime_init()==ESP_OK && !vault_runtime_auth_allowed());
  host_time+=3000000;
  assert(vault_runtime_auth_begin() && vault_runtime_auth_result(true));
+ // Unexpected open/read errors cannot be mistaken for an absent counter.
+ extern int host_retry_open_error, host_retry_read_error, host_nvs_commit_error;
+ host_retry_open_error=ESP_FAIL;
+ assert(vault_runtime_init()==ESP_FAIL && vault_runtime_auth_fault());
+ host_retry_open_error=0;host_retry_read_error=ESP_FAIL;
+ assert(vault_runtime_init()==ESP_FAIL && !vault_runtime_auth_allowed());
+ host_retry_read_error=0;
+ assert(vault_runtime_init()==ESP_OK && vault_runtime_auth_allowed());
+ // IDF writes during nvs_set; inject a later commit API error independently.
+ host_nvs_commit_error=ESP_FAIL;
+ assert(!vault_runtime_auth_begin() && host_u16==1 && vault_runtime_auth_fault());
+ host_nvs_commit_error=0;
+ assert(vault_runtime_init()==ESP_OK && !vault_runtime_auth_allowed());
+ host_time+=3000000;
+ assert(vault_runtime_auth_begin() && vault_runtime_auth_result(true));
  // A failed reservation write latches authentication closed before verification.
+ extern unsigned host_kdf_calls;
+ unsigned calls_before=host_kdf_calls;
  host_commit_fail=1;
  call("/api/unlock",HTTP_POST,"{\"pin\":\"123456\"}",NULL,api_unlock_handler);
  assert(strstr(r.status,"503") && vault_runtime_auth_fault()&&!vault_runtime_auth_allowed()&&!vault_storage_is_unlocked());
+ assert(host_kdf_calls==calls_before);
  host_time+=1000000000LL;
  call("/api/unlock",HTTP_POST,"{\"pin\":\"123456\"}",NULL,api_unlock_handler);
  assert(strstr(r.response,"service required")&&!vault_storage_is_unlocked());
  host_commit_fail=0;
+ puts("Retry fault checks passed (pre-attempt reset, set failure, open/read failure, commit API error, no KDF on refused attempt)");
  free(data);puts("Host firmware regression checks passed (fragmented HTTP, sessions, settings, storage, credentials, recovery key, idle lock, USB ownership)");return 0;
 }
