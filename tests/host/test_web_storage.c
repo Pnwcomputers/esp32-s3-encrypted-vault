@@ -153,5 +153,13 @@ int main(void) {
  assert(strstr(r.response,"\"success\":true")&&host_u16==0);
  assert(vault_runtime_init()==ESP_OK&&vault_runtime_auth_allowed());
  vault_storage_lock();
+ // A failed retry write latches authentication closed even after time passes.
+ host_commit_fail=1;
+ call("/api/unlock",HTTP_POST,"{\"pin\":\"999999\"}",NULL,api_unlock_handler);
+ assert(vault_runtime_auth_fault()&&!vault_runtime_auth_allowed());
+ host_time+=1000000000LL;
+ call("/api/unlock",HTTP_POST,"{\"pin\":\"123456\"}",NULL,api_unlock_handler);
+ assert(strstr(r.response,"service required")&&!vault_storage_is_unlocked());
+ host_commit_fail=0;
  free(data);puts("Host firmware regression checks passed (fragmented HTTP, sessions, settings, storage, credentials, recovery key, idle lock, USB ownership)");return 0;
 }
