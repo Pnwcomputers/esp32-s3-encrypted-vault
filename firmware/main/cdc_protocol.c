@@ -411,6 +411,7 @@ static void dispatch_frame(const protocol_header_t *hdr, const uint8_t *payload)
         size_t n=vault_msc_diagnostics(diagnostic+1,sizeof(diagnostic)-1);
         diagnostic[0]=STATUS_OK;
         send_response(hdr->command,hdr->request_id,(uint8_t*)diagnostic,n+1);
+        vault_secure_zero(diagnostic, sizeof(diagnostic));
         return;
     }
     if((vault_msc_exported() || vault_msc_busy()) && hdr->command!=CMD_GET_STATUS) {
