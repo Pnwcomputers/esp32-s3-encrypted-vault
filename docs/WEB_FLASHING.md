@@ -12,6 +12,73 @@ or microSD contents.
 > firmware flashing problem. A firmware reset does not recover forgotten
 > vault credentials.
 
+## Quick start: Waveshare ESP32-S3-LCD-1.47
+
+Use the non-touch USB-A model with 16 MB flash and 8 MB PSRAM. Do not use
+the T-Dongle image or assume other 1.47-inch variants are compatible.
+
+1. Back up the card, eject the drive, lock and unplug. Download the
+   Waveshare release archive from [Releases](https://github.com/Pnwcomputers/esp32-s3-encrypted-vault/releases/latest)
+   or the `esp32-vault-waveshare-s3-lcd-147-<commit>` CI artifact. Extract
+   and verify the checksums as described below.
+2. Hold BOOT while inserting the USB-A plug, then release. If the port
+   does not appear and your revision exposes RESET, hold BOOT, press and
+   release RESET, then release BOOT. See the
+   [Waveshare board wiki](https://www.waveshare.com/wiki/ESP32-S3-LCD-1.47).
+3. Open [Spacehuhn](https://esptool.spacehuhn.com/) or either alternative
+   below in desktop Chrome/Edge. Connect to the new serial port.
+4. Select exactly one of the following layouts:
+
+   | Mode | File | Hex address |
+   | --- | --- | --- |
+   | Full install (CI, one file) | `merged-binary.bin` | `0x0` |
+   | Release install (three files, together) | `bootloader.bin` | `0x0` |
+   | Release install (continued) | `partition-table.bin` | `0x8000` |
+   | Release install (continued) | `esp32_vault.bin` | `0x10000` |
+   | Compatible app-only update (one file) | `esp32_vault.bin` | `0x10000` |
+
+5. Leave full erase off for normal updates. A merged image resets saved
+   settings regardless. Program and wait for success, then disconnect.
+6. Unplug, insert the test card if removed, and plug in without BOOT.
+   Check the 1.47-inch LCD, Wi-Fi join information and vault portal.
+   Complete [reboot and check](#6-reboot-and-check).
+
+## Quick start: LILYGO T-Dongle-S3
+
+Use the original 0.96-inch display model with 16 MB flash and no PSRAM.
+The Plus and Dual versions are not established targets of this firmware.
+
+1. Back up the card, eject the drive, lock and unplug. Download the
+   T-Dongle-specific merged binary and matching checksum from
+   [Releases](https://github.com/Pnwcomputers/esp32-s3-encrypted-vault/releases/latest)
+   (1.2.1 or newer), or the `esp32-vault-tdongle-s3-<commit>` CI artifact.
+   Extract any ZIP and verify the checksum. Do not use the Waveshare build
+   or T-Dongle release 1.2.0.
+2. Hold the dongle's BOOT button while inserting it into the computer's
+   USB-A port, then release. See the
+   [LILYGO quick start](https://wiki.lilygo.cc/products/t-dongle-series/t-dongle-s3/quick-start.html).
+3. Open [Spacehuhn](https://esptool.spacehuhn.com/) or either alternative
+   below in desktop Chrome/Edge. Connect to the new serial port.
+4. Select exactly one row from this table:
+
+   | Mode | File | Hex address |
+   | --- | --- | --- |
+   | Full install (release 1.2.1+) | `esp32-vault-tdongle-s3-v<version>-merged.bin` | `0x0` |
+   | Full install (CI) | `merged-binary.bin` | `0x0` |
+   | Compatible app-only update (T-Dongle CI) | `esp32_vault.bin` | `0x10000` |
+
+5. Leave full erase off for normal updates. A merged image resets saved
+   settings regardless. Program and wait for success, then disconnect.
+6. Unplug; reinsert the microSD in the slot inside the USB plug if removed;
+   reconnect without BOOT. Check the small LCD and Wi-Fi credentials.
+   Follow [reboot and check](#6-reboot-and-check) and the
+   [T-Dongle first boot checks](T_DONGLE_S3.md#first-boot-checks).
+   The encrypted volume may take 10–30 seconds to appear on Windows
+   (measured on a new 30 GB test drive; other cards may differ).
+
+Both quick starts use the same browser tools, but the board binaries are
+not interchangeable. Physical browser flashing has not yet been tested.
+
 ## 1. Choose the correct firmware
 
 Download from [GitHub Releases](https://github.com/Pnwcomputers/esp32-s3-encrypted-vault/releases/latest)
