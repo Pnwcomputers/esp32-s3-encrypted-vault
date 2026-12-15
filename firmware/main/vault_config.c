@@ -94,16 +94,30 @@ esp_err_t vault_config_init(void) {
         size_t saved_len = sizeof(saved);
         /* Accept the current layout or an older one that lacks trailing
          * fields; those keep their set_defaults values. */
-        if (nvs_get_blob(h, "config_v1", &saved, &saved_len) == ESP_OK &&
-            (saved_len == sizeof(saved) || saved_len == VAULT_CONFIG_PRE_BLE_SIZE ||
-             saved_len == VAULT_CONFIG_LEGACY_SIZE)) {
-            if (saved_len == VAULT_CONFIG_LEGACY_SIZE) saved.usb_read_only = false;
-            if (!strcmp(saved.wifi_pass, VAULT_DEFAULT_PASS)) vault_config_random_wifi_pass(saved.wifi_pass);
-            else if (saved_len == sizeof(saved)) needs_save = false;
-            if (vault_config_validate(&saved) == ESP_OK) s_active_cfg = saved;
-            else needs_save = true;
+        esp_err_t blob_err = nvs_get_blob(h, "config_v1", &saved, &saved_len);
+        if (blob_err == ESP_OK) {
+            if (saved_len != sizeof(saved) && saved_len != VAULT_CONFIG_PRE_BLE_SIZE &&
+                saved_len != VAULT_CONFIG_LEGACY_SIZE) blob_err = ESP_ERR_INVALID_SIZE;
+            else {
+                if (saved_len == VAULT_CONFIG_LEGACY_SIZE) saved.usb_read_only = false;
+                /* Validate termination before using string functions on saved data. */
+                if (strnlen(saved.wifi_pass, sizeof(saved.wifi_pass)) == sizeof(saved.wifi_pass))
+                    blob_err = ESP_ERR_INVALID_ARG;
+                else {
+                    if (!strcmp(saved.wifi_pass, VAULT_DEFAULT_PASS)) vault_config_random_wifi_pass(saved.wifi_pass);
+                    else if (saved_len == sizeof(saved)) needs_save = false;
+                    blob_err = vault_config_validate(&saved);
+                    if (blob_err == ESP_OK) s_active_cfg = saved;
+                }
+            }
         }
         nvs_close(h);
+        if (blob_err != ESP_OK && blob_err != ESP_ERR_NVS_NOT_FOUND) {
+#ifdef ESP_PLATFORM
+            bootloader_random_disable();
+#endif
+            return blob_err;
+        }
         ESP_LOGI(TAG, "Config loaded from NVS. SSID: %s", s_active_cfg.wifi_ssid);
     } else if (err == ESP_ERR_NVS_NOT_FOUND) {
         ESP_LOGI(TAG, "No saved config in NVS; initialized with defaults");
