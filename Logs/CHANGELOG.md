@@ -8,6 +8,15 @@ Dated sections before 1.0.0 record development history before the first release.
 
 ## [Unreleased]
 
+### Docs: security policy matches the current release
+- `.github/SECURITY.md` now asks for reports by email only, since GitHub
+  private vulnerability reporting is not turned on for this repository.
+- Supported versions changed from 1.0.x to 1.2.x, the latest release.
+- Persistent retry limits are no longer listed as missing: the retry counter
+  has been kept in NVS since 1.2.0, and the policy notes that reflashing or
+  erasing the chip resets it.
+- No response time is promised.
+
 ### CI: documentation-only pull requests skip the firmware build and tests
 - A new `changes` job checks a pull request's files. When every changed file
   is Markdown or under `docs/` or `Logs/`, the `build` and `test` jobs are
