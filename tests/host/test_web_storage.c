@@ -153,10 +153,24 @@ int main(void) {
  assert(strstr(r.response,"\"success\":true")&&host_u16==0);
  assert(vault_runtime_init()==ESP_OK&&vault_runtime_auth_allowed());
  vault_storage_lock();
- // A failed retry write latches authentication closed even after time passes.
+ // Reset after a durable reservation but before checking the credential.
+ assert(vault_runtime_auth_begin() && host_u16==1);
+ assert(vault_runtime_init()==ESP_OK && !vault_runtime_auth_allowed());
+ host_time+=3000000;
+ assert(vault_runtime_auth_begin() && host_u16==2);
+ assert(vault_runtime_auth_result(true) && host_u16==0);
+ // Failure clearing a reservation denies success and retains the committed count.
+ assert(vault_runtime_auth_begin() && host_u16==1);
  host_commit_fail=1;
- call("/api/unlock",HTTP_POST,"{\"pin\":\"999999\"}",NULL,api_unlock_handler);
- assert(vault_runtime_auth_fault()&&!vault_runtime_auth_allowed());
+ assert(!vault_runtime_auth_result(true) && vault_runtime_auth_fault());
+ host_commit_fail=0;
+ assert(vault_runtime_init()==ESP_OK && !vault_runtime_auth_allowed());
+ host_time+=3000000;
+ assert(vault_runtime_auth_begin() && vault_runtime_auth_result(true));
+ // A failed reservation write latches authentication closed before verification.
+ host_commit_fail=1;
+ call("/api/unlock",HTTP_POST,"{\"pin\":\"123456\"}",NULL,api_unlock_handler);
+ assert(strstr(r.status,"503") && vault_runtime_auth_fault()&&!vault_runtime_auth_allowed()&&!vault_storage_is_unlocked());
  host_time+=1000000000LL;
  call("/api/unlock",HTTP_POST,"{\"pin\":\"123456\"}",NULL,api_unlock_handler);
  assert(strstr(r.response,"service required")&&!vault_storage_is_unlocked());
