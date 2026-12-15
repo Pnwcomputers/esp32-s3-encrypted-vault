@@ -1,0 +1,171 @@
+# Flash firmware from a web browser
+
+You can install prebuilt ESP32 Vault firmware without installing Python, ESP-IDF
+or Arduino IDE. The browser tools below are generic serial flashers, not the
+vault's own Wi-Fi unlock portal. They do not need your vault PIN, recovery key
+or microSD contents.
+
+> **Development firmware: use disposable test data.** Back up the microSD
+> card and verify that you know the existing vault credential before updating.
+> Safely eject the mounted USB volume, lock the vault, unplug the device, then
+> remove the card while unpowered if practical. Never format a card to fix a
+> firmware flashing problem. A firmware reset does not recover forgotten
+> vault credentials.
+
+## 1. Choose the correct firmware
+
+Download from [GitHub Releases](https://github.com/Pnwcomputers/esp32-s3-encrypted-vault/releases/latest)
+or the latest successful [main CI build](https://github.com/Pnwcomputers/esp32-s3-encrypted-vault/actions/workflows/ci.yml?query=branch%3Amain)
+(artifact downloads require a GitHub login). Extract ZIP archives first.
+
+| Hardware | Release files | CI artifact |
+| --- | --- | --- |
+| Waveshare ESP32-S3-LCD-1.47 USB-A | `bootloader.bin`, `partition-table.bin`, `esp32_vault.bin` | `esp32-vault-waveshare-s3-lcd-147-<commit>` |
+| LILYGO T-Dongle-S3 (original 0.96-inch display) | `esp32-vault-tdongle-s3-v<version>-merged.bin` (1.2.1 or newer) | `esp32-vault-tdongle-s3-<commit>` |
+
+Both CI artifacts contain `merged-binary.bin`, `esp32_vault.bin`, `flash_args`,
+`BOARD.txt` and `SHA256SUMS`. Read BOARD.txt to confirm the build target.
+Both boards identify as ESP32-S3, so automatic chip detection alone cannot
+identify the correct board image. Do not mix board images or build versions.
+The T-Dongle 1.2.0 firmware cannot enable the encrypted USB drive.
+
+Verify the downloaded binary hashes before giving them to the flasher:
+
+- Windows PowerShell: `Get-FileHash -Algorithm SHA256 .\merged-binary.bin`
+  (substitute the actual file name and repeat for each selected binary).
+- Linux: `sha256sum -c SHA256SUMS` from the extracted directory, or
+  `sha256sum <filename>` for an individual file.
+- macOS: `shasum -a 256 <filename>`.
+
+Compare against the corresponding official SHA256SUMS entry or the T-Dongle
+release's matching .sha256 file. Hashes verify download integrity, not an
+independent signature or firmware security certification.
+
+## 2. Pick a flashing layout
+
+All addresses below are hexadecimal **for this repository's ESP32-S3 builds**.
+Check the matching build's flash_args when available.
+
+| Installation type | Binary | Address |
+| --- | --- | --- |
+| Full install, either board (CI) | `merged-binary.bin` | `0x0` |
+| Full install, T-Dongle release 1.2.1+ | `esp32-vault-tdongle-s3-v<version>-merged.bin` | `0x0` |
+| Separate Waveshare release images (all three rows together) | `bootloader.bin` | `0x0` |
+| Same separate-image install | `partition-table.bin` | `0x8000` |
+| Same separate-image install | `esp32_vault.bin` | `0x10000` |
+| Compatible application-only update, either board | `esp32_vault.bin` | `0x10000` |
+
+Use either a merged image or the separate files, not both. For an
+application-only update, use the matching board's standalone app from a
+release or CI. Do not write a merged image at 0x10000.
+
+- **Merged image:** resets saved ESP flash settings, including Wi-Fi
+  configuration, even when the flasher's erase-all option is disabled.
+- **Application only:** intended to preserve settings when the installed
+  bootloader and partition layout are compatible with the new firmware.
+  Check release notes for required full installations. Do not erase flash.
+- **Separate files:** updates the listed regions; it does not necessarily
+  clear old NVS settings. For a deliberate clean install on an expendable
+  device only, a full erase before the separate images is an option.
+- Normal flashing targets the ESP's internal flash, not the microSD card.
+  Keep card backups anyway. Do not change eFuses, Secure Boot or flash
+  encryption settings.
+
+## 3. Prepare the device and browser
+
+1. Use current desktop Chrome or Edge on Windows, macOS or Linux.
+   Web Serial support and OS device permissions are required. Safari/iOS
+   are not supported by the recommended workflow; mobile support varies.
+2. Close serial monitors, desktop vault tools and other flasher tabs.
+3. Hold the board's BOOT button while plugging it into USB, then release.
+   This selects the ROM download mode instead of running the vault firmware.
+   See [T-Dongle board notes](T_DONGLE_S3.md) for the LILYGO board.
+4. Use a reliable USB data connection. Identify the new serial port
+   (Device Manager on Windows). Disconnect other ESP devices if necessary.
+5. If selectable, start at 115200 baud for reliability. Higher speeds can
+   be tried after a successful connection.
+
+## 4. Spacehuhn ESP Web Tool (recommended browser option)
+
+Open [Spacehuhn ESP Web Tool](https://esptool.spacehuhn.com/).
+
+1. Select Connect and grant access to the newly appearing serial port.
+2. Confirm that the detected chip is ESP32-S3.
+3. Choose the verified local binary or add the separate firmware rows from
+   the table above. Enter each correct flash address.
+4. Leave whole-flash erase disabled for normal updates. Check that there
+   are no unintended file rows and that the selected board matches.
+5. Select Program and wait for successful completion in the output.
+   Do not disconnect or power off during programming.
+6. Disconnect the serial session and close the flasher.
+
+If an address field already displays a fixed `0x` prefix, enter only
+the hexadecimal digits (e.g. `0`, `8000`, `10000`).
+
+See the [Spacehuhn walkthrough](https://docs.spacehuhn.com/blog/espwebtool/)
+and [source code](https://github.com/SpacehuhnTech/espwebtool). The tool's
+documentation states that firmware processing occurs locally in the browser.
+
+## 5. Alternative browser flashers
+
+### Espressif ESP Tool (official esptool-js)
+
+Open [Espressif ESP Tool](https://espressif.github.io/esptool-js/).
+In the Program section, connect to the serial port, check the chip,
+add the file/address rows from the table and program. Leave Erase all
+unchecked for normal updates. Keep flash mode, frequency and size as encoded
+in the image where the tool offers Keep; do not guess overrides.
+If the tool cannot preserve the image settings, use the CLI with the
+matching release/build's flash arguments instead.
+
+[Documentation](https://espressif.github.io/esptool-js/docs/) |
+[Source](https://github.com/espressif/esptool-js)
+
+### Adafruit WebSerial ESPTool
+
+Open [Adafruit WebSerial ESPTool](https://adafruit.github.io/Adafruit_WebSerial_ESPTool/).
+Connect, select a baud rate, choose the local binary files and set the
+hexadecimal offsets using the same table. Program without clicking Erase
+for an ordinary update. Only populated rows should be used.
+
+[Adafruit instructions](https://learn.adafruit.com/circuitpython-with-esp32-quick-start/web-serial-esptool) |
+[Source](https://github.com/adafruit/Adafruit_WebSerial_ESPTool)
+
+These are external tools, not project-hosted installers. Browser interfaces
+and support can change. Use the linked official sites and release files,
+not third-party firmware mirrors. No browser flashing test on either physical
+vault board is claimed by this guide; the addresses are based on the
+repository's existing CLI instructions and packaging.
+
+## 6. Reboot and check
+
+1. Unplug; reinsert the test microSD card if removed; plug in normally
+   without holding BOOT.
+2. Confirm the LCD shows the vault status. After a full merged install,
+   expect newly initialized Wi-Fi settings; an app-only update should
+   retain settings if compatible.
+3. Connect to the vault's Wi-Fi and open its local portal
+   (`http://192.168.4.1`). Use the existing credential for an existing
+   vault, or set one for a new test card.
+4. Enable the USB drive, confirm it mounts, test a small disposable file,
+   safely eject and lock. See [hardware validation](HARDWARE_VALIDATION.md).
+5. Update the Android manager app as required by the firmware release.
+
+## Troubleshooting
+
+| Symptom | Action |
+| --- | --- |
+| No serial port appears | Re-enter BOOT mode, try another USB data port/cable, check OS permissions or the appropriate USB bridge driver if present. |
+| Port busy / access denied | Close serial monitors and other tabs; on Linux check serial group/device permissions. |
+| Connection stalls | Replug in BOOT mode, lower baud to 115200 and reconnect. |
+| Flash fails or verification reports an error | Do not assume success; recheck file hash, address, board and connection. Retry in ROM download mode. |
+| Flash succeeds but screen is wrong or firmware will not boot | Check board-specific image and matching build offsets; re-enter BOOT mode and reflash correct firmware. |
+| Browser tool unavailable | Use the [CLI installation instructions](../README.md#flash-prebuilt-firmware-no-toolchain-needed) instead. |
+| Windows asks to format the vault drive | Cancel; do not format. See [troubleshooting](TROUBLESHOOTING.md). |
+
+References reviewed 2026-12-14: the three tool pages and documentation above,
+[Espressif ESP32-S3 flashing guide](https://docs.espressif.com/projects/esptool/en/latest/esp32s3/esptool/flashing-firmware.html),
+and [boot mode selection](https://docs.espressif.com/projects/esptool/en/latest/esp32s3/advanced-topics/boot-mode-selection.html).
+
+Back to [README](../README.md) | [Local installation](INSTALLATION.md) |
+[T-Dongle-S3](T_DONGLE_S3.md) | [Troubleshooting](TROUBLESHOOTING.md)
