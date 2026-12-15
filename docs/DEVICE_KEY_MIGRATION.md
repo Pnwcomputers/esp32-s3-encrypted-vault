@@ -11,7 +11,9 @@ eFuse key block with HMAC_UP purpose and the ESP-IDF HMAC API. Never read,
 export or log the key. Hardware HMAC returns a software-visible digest;
 it is not a secure enclave or a defense against arbitrary trusted-code
 execution. Reserve a block only after a complete fuse allocation review
-with Secure Boot digests and the flash encryption key. Keep NVS keys,
+with Secure Boot digests and the flash encryption key. Provision and
+read-protect this key before the default Secure Boot read-protection lock;
+see [security plan](PRODUCTION_SECURITY.md#signing-and-custody). Keep NVS keys,
 signing keys, device binding key, recovery secret and data encryption key
 (DEK) in separate domains.
 
@@ -45,7 +47,9 @@ Do not clear enrollment or counters when storage errors occur. Review
 rollback/replay of encrypted flash; confidentiality alone cannot detect
 restoring a previous valid record. An eFuse counter per guess is not a
 viable endurance design. Define the residual physical threat explicitly.
-Current branch adds a pre-verification reservation in the shared runtime,
+Current branch adds a pre-verification reservation in the shared runtime
+(the pinned NVS API is called before the check; hardware durability is not
+measured),
 a detected-storage-fault latch and removes implicit NVS erase. On creation
 or recovery-record absence, only the reservation is refunded. The real
 power-cut behavior and endurance remain unverified. An attacker-controlled
@@ -72,7 +76,8 @@ metadata/journal using new key domains and safe fresh nonces. Verify
 authenticated manifests and plaintext hashes before commit. Reboot and
 test unlock via both intended paths; do not activate the new media
 until verification succeeds. Record migration format and state, never
-keys. A power failure before commit must leave the original intact.
+keys. A power failure before commit must leave the original intact. This is a
+required property to test, not a guarantee of the proposed algorithm.
 Do not silently downgrade or resume incompatible migration. No migration
 implementation or atomic cross-card commit exists yet.
 
@@ -86,4 +91,5 @@ consistency separately.
 
 References: [existing key design](KEY_DESIGN.md), [recovery key](RECOVERY_KEY.md),
 [ESP-IDF HMAC](https://docs.espressif.com/projects/esp-idf/en/v5.5.5/esp32s3/api-reference/peripherals/hmac.html),
-[production security plan](PRODUCTION_SECURITY.md).
+[production security plan](PRODUCTION_SECURITY.md),
+[engineering evidence audit](SECURITY_ENGINEERING_EVIDENCE.md).
