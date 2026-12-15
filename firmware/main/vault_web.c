@@ -76,12 +76,16 @@ void vault_web_revoke_session(void) {
     vault_secure_zero(s_token, sizeof(s_token));
 }
 static bool authenticated(httpd_req_t *req) {
-    char supplied[65];
+    char supplied[65] = {0};
     if (!vault_storage_is_unlocked()) { vault_secure_zero(s_token, sizeof(s_token)); return false; }
-    if (!s_token[0] || httpd_req_get_hdr_value_str(req, "X-Vault-Token", supplied, sizeof(supplied)) != ESP_OK || strlen(supplied) != 64) return false;
-    unsigned diff = 0;
-    for (unsigned i = 0; i < 64; i++) diff |= (unsigned char)supplied[i] ^ (unsigned char)s_token[i];
-    return diff == 0;
+    bool accepted = false;
+    if (s_token[0] && httpd_req_get_hdr_value_str(req, "X-Vault-Token", supplied, sizeof(supplied)) == ESP_OK && strnlen(supplied, sizeof(supplied)) == 64) {
+        unsigned diff = 0;
+        for (unsigned i = 0; i < 64; i++) diff |= (unsigned char)supplied[i] ^ (unsigned char)s_token[i];
+        accepted = diff == 0;
+    }
+    vault_secure_zero(supplied, sizeof(supplied));
+    return accepted;
 }
 /* "Wait N seconds/minutes before trying again", from the shared retry delay. */
 static const char *retry_message(void) {

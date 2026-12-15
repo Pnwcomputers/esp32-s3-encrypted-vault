@@ -2,7 +2,7 @@
 
 # Key design (proposal requiring implementation review)
 
-See [device-bound key and media migration design](DEVICE_KEY_MIGRATION.md) for lifecycle, hardware-key isolation, durable attempt accounting and snapshot handling. No device-bound wrapper has been implemented yet.
+See [device-bound key and media migration design](DEVICE_KEY_MIGRATION.md) for lifecycle, hardware-key isolation, durable attempt accounting and snapshot handling. No device-bound wrapper has been implemented yet. The [exact candidate KDF and independently reproduced public vectors](DEVICE_KDF_V2_REFERENCE.md) specify one proposed composition for review; matching vectors do not establish security.
 
 ## Key hierarchy
 

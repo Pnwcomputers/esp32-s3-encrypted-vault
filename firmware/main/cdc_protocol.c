@@ -12,6 +12,7 @@
 #include "status_led.h"
 #include "vault_runtime.h"
 #include "vault_msc.h"
+#include "vault_sensitive_buffer.h"
 #include "esp_timer.h"
 #include "freertos/semphr.h"
 
@@ -51,6 +52,7 @@ static uint32_t compute_crc32(const uint8_t *data, size_t length) {
 }
 
 static esp_err_t send_response(uint8_t command, uint32_t request_id, const uint8_t *payload, uint32_t payload_len) {
+    if (payload_len && !payload) return ESP_ERR_INVALID_ARG;
     protocol_header_t hdr;
     memcpy(hdr.magic, PROTOCOL_MAGIC, 4);
     hdr.version = PROTOCOL_VERSION;
@@ -81,11 +83,16 @@ static esp_err_t send_response(uint8_t command, uint32_t request_id, const uint8
 
         size_t q = tinyusb_cdcacm_write_queue(TINYUSB_CDC_ACM_0, frame + written, chunk);
         tinyusb_cdcacm_write_flush(TINYUSB_CDC_ACM_0, pdMS_TO_TICKS(50));
-        if (esp_timer_get_time() > deadline) { free(frame); return ESP_ERR_TIMEOUT; }
+        if (esp_timer_get_time() > deadline) {
+            vault_secure_zero(frame, total_len);
+            free(frame);
+            return ESP_ERR_TIMEOUT;
+        }
         if (q == 0) vTaskDelay(pdMS_TO_TICKS(1));
         written += q;
     }
 
+    vault_secure_zero(frame, total_len);
     free(frame);
     return ESP_OK;
 }
@@ -120,8 +127,9 @@ static void handle_list_files(uint32_t req_id, const uint8_t *payload, uint32_t 
     vault_storage_list_files(NULL, 0, &count);
 
     vault_file_record_t *records = NULL;
+    size_t records_bytes = count * sizeof(vault_file_record_t);
     if (count > 0) {
-        records = malloc(count * sizeof(vault_file_record_t));
+        records = malloc(records_bytes);
         if (!records) {
             send_status_response(CMD_LIST_FILES, req_id, STATUS_ERR_NO_MEM);
             return;
@@ -133,7 +141,7 @@ static void handle_list_files(uint32_t req_id, const uint8_t *payload, uint32_t 
     size_t buf_cap = 1 + 4 + (count * (2 + VAULT_MAX_FILENAME_LEN + 8 + 8 + VAULT_FILE_ID_SIZE));
     uint8_t *resp = malloc(buf_cap);
     if (!resp) {
-        if (records) free(records);
+        if (records) { vault_secure_zero(records, records_bytes); free(records); }
         send_status_response(CMD_LIST_FILES, req_id, STATUS_ERR_NO_MEM);
         return;
     }
@@ -157,8 +165,9 @@ static void handle_list_files(uint32_t req_id, const uint8_t *payload, uint32_t 
         offset += VAULT_FILE_ID_SIZE;
     }
 
-    if (records) free(records);
+    if (records) { vault_secure_zero(records, records_bytes); free(records); }
     send_response(CMD_LIST_FILES, req_id, resp, (uint32_t)offset);
+    vault_secure_zero(resp, buf_cap);
     free(resp);
 }
 
@@ -190,6 +199,7 @@ static void handle_upload_begin(uint32_t req_id, const uint8_t *payload, uint32_
     uint8_t file_id[VAULT_FILE_ID_SIZE];
     esp_err_t err = vault_storage_upload_begin(filename, total_size, file_id);
     if (err != ESP_OK) {
+        vault_secure_zero(filename, sizeof(filename));
         send_status_response(CMD_UPLOAD_BEGIN, req_id, STATUS_ERR_STORAGE);
         return;
     }
@@ -198,6 +208,7 @@ static void handle_upload_begin(uint32_t req_id, const uint8_t *payload, uint32_
         uint32_t total_chunks = (uint32_t)((total_size + VAULT_CHUNK_SIZE - 1) / VAULT_CHUNK_SIZE);
         s_ui_transfer_cb("UPLOAD", filename, 0, total_chunks);
     }
+    vault_secure_zero(filename, sizeof(filename));
     vault_status_led_set_state(VAULT_LED_TRANSFER);
 
     uint8_t resp[1 + VAULT_FILE_ID_SIZE + 4];
@@ -332,7 +343,8 @@ static void handle_download_chunk(uint32_t req_id, const uint8_t *payload, uint3
 
     size_t out_len = 0;
     esp_err_t err = vault_storage_download_chunk(file_id, chunk_idx, plain, &out_len);
-    if (err != ESP_OK) {
+    if (err != ESP_OK || out_len > VAULT_CHUNK_SIZE) {
+        vault_secure_zero(plain, VAULT_CHUNK_SIZE);
         free(plain);
         send_status_response(CMD_DOWNLOAD_CHUNK, req_id, (err == ESP_ERR_INVALID_STATE) ? STATUS_ERR_AUTH_FAIL : STATUS_ERR_STORAGE);
         return;
@@ -340,6 +352,7 @@ static void handle_download_chunk(uint32_t req_id, const uint8_t *payload, uint3
 
     uint8_t *resp = malloc(1 + 4 + out_len);
     if (!resp) {
+        vault_secure_zero(plain, VAULT_CHUNK_SIZE);
         free(plain);
         send_status_response(CMD_DOWNLOAD_CHUNK, req_id, STATUS_ERR_NO_MEM);
         return;
@@ -350,9 +363,11 @@ static void handle_download_chunk(uint32_t req_id, const uint8_t *payload, uint3
     if (out_len > 0) {
         memcpy(resp + 5, plain, out_len);
     }
+    vault_secure_zero(plain, VAULT_CHUNK_SIZE);
     free(plain);
 
     send_response(CMD_DOWNLOAD_CHUNK, req_id, resp, (uint32_t)(5 + out_len));
+    vault_secure_zero(resp, 5 + out_len);
     free(resp);
 }
 
@@ -396,6 +411,7 @@ static void dispatch_frame(const protocol_header_t *hdr, const uint8_t *payload)
         size_t n=vault_msc_diagnostics(diagnostic+1,sizeof(diagnostic)-1);
         diagnostic[0]=STATUS_OK;
         send_response(hdr->command,hdr->request_id,(uint8_t*)diagnostic,n+1);
+        vault_secure_zero(diagnostic, sizeof(diagnostic));
         return;
     }
     if((vault_msc_exported() || vault_msc_busy()) && hdr->command!=CMD_GET_STATUS) {
@@ -456,6 +472,7 @@ static void cdc_rx_callback(int itf, cdcacm_event_t *event) {
             ESP_LOGW(TAG, "RX ringbuffer full; dropped %u bytes (host should retry)", (unsigned)rx_size);
         }
     }
+    vault_secure_zero(temp, sizeof(temp));
 }
 
 static void protocol_task(void *pvParameters) {
@@ -470,6 +487,8 @@ static void protocol_task(void *pvParameters) {
         if (recv_data && item_size > 0) {
             memcpy(stream_buf + stream_len, recv_data, item_size);
             stream_len += item_size;
+            /* Byte-buffer memory remains owned by this receiver until return. */
+            vault_secure_zero(recv_data, item_size);
             vRingbufferReturnItem(s_rx_ringbuf, recv_data);
         }
 
@@ -478,16 +497,14 @@ static void protocol_task(void *pvParameters) {
             // Find magic "VLT1"
             if (memcmp(stream_buf, PROTOCOL_MAGIC, 4) != 0) {
                 // Drop 1 byte and realign
-                memmove(stream_buf, stream_buf + 1, stream_len - 1);
-                stream_len--;
+                (void)vault_discard_sensitive_prefix(stream_buf, &stream_len, 1);
                 continue;
             }
 
             protocol_header_t *hdr = (protocol_header_t *)stream_buf;
             if (hdr->version != PROTOCOL_VERSION || hdr->payload_len > PROTOCOL_MAX_PAYLOAD) {
                 // Invalid header, drop magic to seek next
-                memmove(stream_buf, stream_buf + 4, stream_len - 4);
-                stream_len -= 4;
+                (void)vault_discard_sensitive_prefix(stream_buf, &stream_len, 4);
                 continue;
             }
 
@@ -504,8 +521,7 @@ static void protocol_task(void *pvParameters) {
 
             if (expected_crc != frame_crc) {
                 ESP_LOGW(TAG, "CRC32 mismatch! Dropping corrupted frame");
-                memmove(stream_buf, stream_buf + 4, stream_len - 4);
-                stream_len -= 4;
+                (void)vault_discard_sensitive_prefix(stream_buf, &stream_len, 4);
                 continue;
             }
 
@@ -518,11 +534,11 @@ static void protocol_task(void *pvParameters) {
             vault_runtime_leave();
 
             // Consume frame from buffer
-            memmove(stream_buf, stream_buf + total_expected, stream_len - total_expected);
-            stream_len -= total_expected;
+            (void)vault_discard_sensitive_prefix(stream_buf, &stream_len, total_expected);
         }
     }
 
+    vault_secure_zero(stream_buf, sizeof(stream_buf));
     xSemaphoreGive(s_stopped);
     vTaskDelete(NULL);
 }

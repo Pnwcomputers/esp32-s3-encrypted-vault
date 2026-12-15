@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <openssl/evp.h>
 #include "vault_crypto.c"
+#include "vault_sensitive_buffer.h"
 void esp_fill_random(void *p, size_t n) { memset(p,0x55,n); }
 static void kdf_matches_openssl(const char *pin,size_t pin_len,const uint8_t *salt,size_t salt_len,uint32_t rounds) {
  uint8_t mine[32],ref[32];
@@ -10,6 +11,15 @@ static void kdf_matches_openssl(const char *pin,size_t pin_len,const uint8_t *sa
  assert(!memcmp(mine,ref,32));
 }
 int main(void) {
+ /* Real vault_secure_zero, plus compaction with an overlapping unread tail. */
+ uint8_t stream[12]={1,2,3,4,5,6,7,8,9,10,11,12};size_t used=12;
+ assert(vault_discard_sensitive_prefix(stream,&used,4) && used==8);
+ assert(!memcmp(stream,(uint8_t[]){5,6,7,8,9,10,11,12,0,0,0,0},12));
+ assert(!vault_discard_sensitive_prefix(stream,&used,9) && used==8);
+ assert(vault_discard_sensitive_prefix(stream,&used,0) && used==8);
+ assert(vault_discard_sensitive_prefix(stream,&used,8) && used==0);
+ assert(!memcmp(stream,(uint8_t[12]){0},12));
+ puts("Sensitive buffer compaction checks passed");
  uint8_t key[32]={0},iv[12]={0},aad[4]={0},tag[16];
  assert(vault_crypto_aes_gcm_encrypt(key,iv,12,aad,4,NULL,0,NULL,tag,16)==ESP_OK);
  assert(vault_crypto_aes_gcm_decrypt(key,iv,12,aad,4,NULL,0,tag,16,NULL)==ESP_OK);

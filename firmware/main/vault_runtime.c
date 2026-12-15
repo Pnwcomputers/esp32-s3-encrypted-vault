@@ -22,6 +22,8 @@ static int64_t s_previous_deadline;
  * 15 minutes per attempt. */
 #define FAIL_NS "vault_rt"
 #define FAIL_KEY "auth_fail"
+#define SCHEMA_KEY "auth_schema"
+#define AUTH_SCHEMA_VERSION 1
 static int64_t retry_delay_us(uint16_t failures) {
     if (!failures) return 0;
     if (failures <= 5) return ((int64_t)1 << failures) * 1000000;
@@ -29,11 +31,11 @@ static int64_t retry_delay_us(uint16_t failures) {
     int64_t seconds = shift >= 4 ? 900 : 60LL << shift;
     return (seconds > 900 ? 900 : seconds) * 1000000;
 }
-static esp_err_t store_failures(void) {
+static esp_err_t store_u16(const char *key, uint16_t value) {
     nvs_handle_t h;
     esp_err_t err = nvs_open(FAIL_NS, NVS_READWRITE, &h);
     if (err == ESP_OK) {
-        err = nvs_set_u16(h, FAIL_KEY, s_failures);
+        err = nvs_set_u16(h, key, value);
         if (err == ESP_OK) err = nvs_commit(h);
         nvs_close(h);
     }
@@ -43,6 +45,7 @@ static esp_err_t store_failures(void) {
     }
     return err;
 }
+static esp_err_t store_failures(void) { return store_u16(FAIL_KEY, s_failures); }
 esp_err_t vault_runtime_init(void) {
     s_mutex = xSemaphoreCreateMutex();
     s_activity = esp_timer_get_time();
@@ -51,17 +54,38 @@ esp_err_t vault_runtime_init(void) {
     s_failures = 0;
     if (!s_mutex) return ESP_ERR_NO_MEM;
     nvs_handle_t h;
+    uint16_t schema = 0;
     esp_err_t err = nvs_open(FAIL_NS, NVS_READONLY, &h);
+    esp_err_t schema_err = err, count_err = err;
     if (err == ESP_OK) {
-        err = nvs_get_u16(h, FAIL_KEY, &s_failures);
+        schema_err = nvs_get_u16(h, SCHEMA_KEY, &schema);
+        count_err = nvs_get_u16(h, FAIL_KEY, &s_failures);
         nvs_close(h);
     }
-    /* Development compatibility: a missing record is permitted on a fresh
-     * or legacy unit. Production enrollment must distinguish this from loss. */
-    if (err != ESP_OK && err != ESP_ERR_NVS_NOT_FOUND) return err;
+    if (schema_err != ESP_OK && schema_err != ESP_ERR_NVS_NOT_FOUND) return schema_err;
+    if (count_err != ESP_OK && count_err != ESP_ERR_NVS_NOT_FOUND) return count_err;
+    if (schema_err == ESP_OK) {
+        /* An initialized record with no counter or an unknown version is
+         * not a fresh device. Do not synthesize a zero counter. */
+        if (schema != AUTH_SCHEMA_VERSION || count_err != ESP_OK) {
+            ESP_LOGE(TAG, "Retry record incomplete or unsupported; services disabled");
+            return ESP_ERR_INVALID_STATE;
+        }
+    } else {
+        /* Legacy migration: preserve an existing count. For a completely
+         * absent state, retain development compatibility. Write the count
+         * BEFORE the marker, so an interrupted upgrade can be retried. */
+        if (count_err == ESP_ERR_NVS_NOT_FOUND) {
+            s_failures = 0;
+            err = store_failures();
+            if (err != ESP_OK) return err;
+        }
+        err = store_u16(SCHEMA_KEY, AUTH_SCHEMA_VERSION);
+        if (err != ESP_OK) return err;
+    }
+    /* This marker detects partial loss, not complete erasure or replay.
+     * It is not an independently anchored enrollment record. */
     s_auth_fault = false;
-    if (err == ESP_ERR_NVS_NOT_FOUND && store_failures() != ESP_OK)
-        return ESP_FAIL;
     /* A restart during a delay starts that delay again from boot. */
     s_next_auth = esp_timer_get_time() + retry_delay_us(s_failures);
     if (s_failures) ESP_LOGW(TAG, "%u failed unlock attempts before restart; retry delay active", s_failures);

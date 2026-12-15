@@ -36,6 +36,8 @@ lifecycle marker for enrolled units.
 
 ## Boot, partitions and update design
 
+An isolated [reversible OTA laboratory](OTA_LAB.md) exercises SDK update-time signature checks and explicit trial acceptance/rejection without enabling hardware Secure Boot. It is not integrated into the vault or an authenticated update transport.
+
 Use the ESP-IDF 5.5.5 Secure Boot v2 implementation (RSA-3072/PSS) and its signed application
 format; the ROM authenticates the bootloader, which authenticates applications.
 Use the vendor-supported release flash encryption mode with a unique
