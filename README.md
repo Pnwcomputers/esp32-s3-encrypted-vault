@@ -3,7 +3,7 @@
 </p>
 
 # 🔐 ESP32-S3 Encrypted Vault Drive *via MicroSD Card*
-## *Self-Hosted, Offline Encrypted USB Storage for the Waveshare ESP32-S3-LCD-1.47*
+## *Self-Hosted, Offline Encrypted USB Storage Using An ESP32-S3*
 
 ![Platform](https://img.shields.io/badge/Platform-ESP32--S3-E7352C)
 ![Framework](https://img.shields.io/badge/ESP--IDF-5.5.5-blue)
