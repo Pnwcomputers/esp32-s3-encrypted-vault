@@ -12,9 +12,7 @@ Before experimenting, keep a copy of the microSD card. **Never accept a Windows
   **Restart** or a power cycle.
 - The Wi-Fi password is shown on the screen while the vault is locked, unless
   **Hide the Wi-Fi password on screen** is on.
-- Lost the Wi-Fi credentials with the password hidden? There is no physical reset. Resetting NVS needs ESP-IDF
-  access (`idf.py erase-flash` and reflash, or erase the NVS partition). This resets
-  settings only; it does **not** erase or recover the vault on the card.
+- Lost the Wi-Fi credentials with the password hidden? There is no dedicated physical factory-reset action in the vault firmware. The board's BOOT/RESET controls can enter download mode; a matching merged firmware image resets NVS settings, including Wi-Fi configuration (see [web flashing](WEB_FLASHING.md)). Erasing the entire internal flash also removes firmware and requires reflashing. Neither operation recovers a forgotten vault credential or erases the microSD card. Back up the card first.
 
 ### `http://192.168.4.1` won't load
 - Phones may drop a Wi-Fi network that has no internet. Choose "stay connected" or
@@ -29,16 +27,14 @@ again.
 ## Unlocking
 
 ### Wrong PIN, or unlock is slow
-After failed attempts the device adds a growing delay (up to ~32 s). Wait and try
-again. The delay resets on power cycle.
+Current firmware counts failed attempts across ordinary power cycles and increases the delay up to 15 minutes, as described in the [security model](../README.md#️-security-model--limits). Wait and try again with the correct credential.
 
 ### Setup/storage error instead of "wrong PIN"
 The card couldn't be read or written. Check that it's FAT32, inserted fully, and not
 write-protected or full. See the serial log (`idf.py monitor`) for details.
 
 ### I forgot the PIN/passphrase
-There is no recovery. The data key can't be unwrapped without it. See
-[PROVISIONING_AND_RECOVERY.md](PROVISIONING_AND_RECOVERY.md).
+If you previously created a recovery key, use it to unlock and set a new PIN on compatible firmware (see [RECOVERY_KEY.md](RECOVERY_KEY.md)). Without the PIN/passphrase or a valid recovery key, the vault cannot be unlocked by resetting Wi-Fi settings or reflashing. See [PROVISIONING_AND_RECOVERY.md](PROVISIONING_AND_RECOVERY.md).
 
 ## microSD card
 
@@ -96,6 +92,10 @@ USB has no unlock command. Unlock through the web portal first.
 
 ### An upload was interrupted and now everything says "busy"
 The interrupted transfer holds its slot. Lock and unlock the vault, then retry.
+
+## Firmware flashing from a browser
+
+For missing serial ports, BOOT mode, failed connections, incorrect firmware images and safe recovery without formatting the card, see [web flashing troubleshooting](WEB_FLASHING.md#troubleshooting).
 
 ## Building
 

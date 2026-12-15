@@ -156,20 +156,23 @@ Each image runs on one board only, so pick the download for yours:
 
 > ⏱️ **The drive takes a while to appear the first time.** After you press **Enable SD card drive**, Windows reads the drive's file table over the USB Full-Speed link (about 1 MB/s) before Explorer shows it. Measured: 10 to 30 seconds for a new 30 GB drive on the T-Dongle-S3 (two connects). A drive created by older firmware (4 KiB clusters) has a much larger file table and takes longer. This happens at every connect, not only the first; see [`docs/PERFORMANCE.md`](docs/PERFORMANCE.md).
 
-Put the board in download mode first (hold **BOOT** while plugging it in), and install esptool with `pip install esptool`.
+**Browser-based flashing (no Python or ESP-IDF required).** Use [Spacehuhn ESP Web Tool](https://esptool.spacehuhn.com/), [Espressif ESP Tool](https://espressif.github.io/esptool-js/) or [Adafruit WebSerial ESPTool](https://adafruit.github.io/Adafruit_WebSerial_ESPTool/) in desktop Chrome or Edge. Choose the [Waveshare ESP32-S3-LCD-1.47 quick start](docs/WEB_FLASHING.md#quick-start-waveshare-esp32-s3-lcd-147) or the [LILYGO T-Dongle-S3 quick start](docs/WEB_FLASHING.md#quick-start-lilygo-t-dongle-s3). The [full web flashing guide](docs/WEB_FLASHING.md) covers checksums, BOOT mode, flash offsets and safe updates. A merged image goes at `0x0` and resets settings; a compatible application-only update goes at `0x10000` without erase-all. Browser flashing on these physical boards is not yet verified.
 
-**From CI (newest code, both boards).** Every build of `main` produces a download per board. Open the [Actions tab](https://github.com/Pnwcomputers/esp32-s3-encrypted-vault/actions/workflows/ci.yml?query=branch%3Amain), pick the newest successful **Vault checks** run, and download your board's file under **Artifacts** (you need to be signed in to GitHub). Unzip it, check it with `sha256sum -c SHA256SUMS`, then flash the whole image:
+**Command-line flashing.** Put the board in download mode first (hold **BOOT** while plugging it in), and install esptool with `pip install esptool`.
+
+**From CI (newest code, both boards).** Successful CI firmware builds of `main` produce a download per board. Open the [Actions tab](https://github.com/Pnwcomputers/esp32-s3-encrypted-vault/actions/workflows/ci.yml?query=branch%3Amain), pick the newest successful **Vault checks** run, and download your board's file under **Artifacts** (you need to be signed in to GitHub). Unzip it, check it with `sha256sum -c SHA256SUMS`, then flash the whole image:
 
 ```sh
 esptool --chip esp32s3 --port YOUR_PORT write-flash 0x0 merged-binary.bin
 ```
 
-The merged image also clears saved settings. To update and keep them, write only the application: `esptool --chip esp32s3 --port YOUR_PORT write-flash 0x10000 esp32_vault.bin`. Each download also has `BOARD.txt` and the `sdkconfig.built` it was made from.
+The merged image clears the NVS settings region even without erase-all. For a compatible application-only update that normally preserves settings, write only the matching board's application: `esptool --chip esp32s3 --port YOUR_PORT write-flash 0x10000 esp32_vault.bin`. Each download also has `BOARD.txt` and the `sdkconfig.built` it was made from.
 
 **From a release, Waveshare board.** Download the assets from the [latest release](https://github.com/Pnwcomputers/esp32-s3-encrypted-vault/releases/latest), check them with `sha256sum -c SHA256SUMS`, then:
 
 ```sh
 esptool --chip esp32s3 --port YOUR_PORT write-flash \
+  --flash-mode dio --flash-size 16MB --flash-freq 80m \
   0x0 bootloader.bin 0x8000 partition-table.bin 0x10000 esp32_vault.bin
 ```
 
@@ -183,7 +186,7 @@ Do not use 1.2.0 on the T-Dongle-S3: it cannot enable the encrypted USB drive th
 
 Releases are tagged less often than `main` changes. Release 1.2.0 added the recovery key, post-quantum Bluetooth unlock, per-device Wi-Fi password, USB read-ahead and T-Dongle-S3 support in the source; 1.2.1 makes the encrypted USB drive work on the T-Dongle-S3. Anything listed under **Unreleased** in the [changelog](Logs/CHANGELOG.md) is only in CI downloads and local builds until the next release.
 
-Unplug and replug to boot. Images contain no settings, so the device makes a new random Wi-Fi password and shows it on the screen. Flashing doesn't touch the microSD card. If you update the firmware, update the Android app too: older app versions can't use the new Bluetooth unlock.
+Unplug and replug without BOOT to start the firmware. A merged install clears NVS and initializes new Wi-Fi settings, including a random password. The Waveshare three-file release install normally leaves NVS intact; compatible application-only updates also normally preserve settings. Follow the release's included `FLASHING.md` or CI `flash_args` if they differ. Normal firmware flashing targets internal ESP flash, not the microSD card; safely eject, back up the card and use disposable test data. If you update the firmware, update the Android app too: older app versions can't use the new Bluetooth unlock.
 
 ### Build & Flash
 
@@ -249,6 +252,7 @@ See [validation results](docs/VALIDATION.md) and the [remaining hardware checks]
 | Topic | Document |
 |-------|----------|
 | Installation & build | [`docs/INSTALLATION.md`](docs/INSTALLATION.md) |
+| Browser-based firmware flashing | [`docs/WEB_FLASHING.md`](docs/WEB_FLASHING.md) |
 | Device settings & HTTP API | [`docs/CONFIGURATION.md`](docs/CONFIGURATION.md) |
 | Encrypted USB drive | [`docs/USB_DRIVE.md`](docs/USB_DRIVE.md) |
 | Best speed & stability: setup recommendations | [`docs/PERFORMANCE.md`](docs/PERFORMANCE.md) |
