@@ -2,6 +2,8 @@
 
 # Key design (proposal requiring implementation review)
 
+See [device-bound key and media migration design](DEVICE_KEY_MIGRATION.md) for lifecycle, hardware-key isolation, durable attempt accounting and snapshot handling. No device-bound wrapper has been implemented yet.
+
 ## Key hierarchy
 
 - `DEK`: random 256-bit data-encryption key; encrypts file chunks.
