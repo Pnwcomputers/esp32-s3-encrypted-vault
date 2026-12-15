@@ -12,7 +12,11 @@
 #include "status_led.h"
 #include "freertos/semphr.h"
 int64_t host_time = 1000000;
+/* Historical flag name: fails nvs_set_* before the write, and commit if called.
+ * IDF v5.5.5 writes immediately; separate fault flags exercise other API errors. */
 int host_commit_fail;
+int host_retry_open_error, host_retry_read_error, host_nvs_commit_error;
+unsigned host_kdf_calls;
 static unsigned char blob[512]; static size_t blob_len;
 int64_t esp_timer_get_time(void) { return host_time; }
 void esp_restart(void) {}
@@ -32,6 +36,7 @@ esp_err_t esp_vfs_fat_info(const char *p, uint64_t *total, uint64_t *free_bytes)
 void vault_secure_zero(void *p, size_t n) { OPENSSL_cleanse(p,n); }
 esp_err_t vault_crypto_random(uint8_t *p,size_t n) { return RAND_bytes(p,n)==1?ESP_OK:ESP_FAIL; }
 esp_err_t vault_crypto_kdf(const char *p,size_t n,const uint8_t *s,size_t sl,uint32_t rounds,uint8_t *out) {
+ host_kdf_calls++;
  return PKCS5_PBKDF2_HMAC(p,n,s,sl,rounds,EVP_sha256(),32,out)==1?ESP_OK:ESP_FAIL;
 }
 esp_err_t vault_crypto_aes_gcm_encrypt(const uint8_t *key,const uint8_t *iv,size_t il,const uint8_t *aad,size_t al,const uint8_t *in,size_t n,uint8_t *out,uint8_t *tag,size_t tl) {
@@ -55,17 +60,23 @@ esp_err_t vault_gcm_encrypt(vault_gcm_t *c,const uint8_t *iv,size_t il,const uin
 esp_err_t vault_gcm_decrypt(vault_gcm_t *c,const uint8_t *iv,size_t il,const uint8_t *aad,size_t al,const uint8_t *in,size_t n,const uint8_t *tag,size_t tl,uint8_t *out) {
  return c?vault_crypto_aes_gcm_decrypt(c->key,iv,il,aad,al,in,n,tag,tl,out):ESP_ERR_INVALID_ARG;
 }
-esp_err_t nvs_open(const char *n,int mode,nvs_handle_t *h) {*h=1;return ESP_OK;}
+uint16_t host_u16; int host_u16_set; /* One u16 key: the retry counter. */
+esp_err_t nvs_open(const char *n,int mode,nvs_handle_t *h) {
+ if (!strcmp(n,"vault_rt")) {
+  if (host_retry_open_error) return host_retry_open_error;
+  if (mode==NVS_READONLY && !host_u16_set) return ESP_ERR_NVS_NOT_FOUND;
+ }
+ *h=1;return ESP_OK;
+}
 void nvs_close(nvs_handle_t h) {}
 esp_err_t nvs_get_str(nvs_handle_t h,const char *k,char *v,size_t *n) {return ESP_ERR_NOT_FOUND;}
 esp_err_t nvs_get_u8(nvs_handle_t h,const char *k,uint8_t *v) {return ESP_ERR_NOT_FOUND;}
-uint16_t host_u16; int host_u16_set; /* One u16 key: the retry counter. */
-esp_err_t nvs_get_u16(nvs_handle_t h,const char *k,uint16_t *v) {if(strcmp(k,"auth_fail")||!host_u16_set)return ESP_ERR_NOT_FOUND;*v=host_u16;return ESP_OK;}
+esp_err_t nvs_get_u16(nvs_handle_t h,const char *k,uint16_t *v) {if(host_retry_read_error)return host_retry_read_error;if(strcmp(k,"auth_fail")||!host_u16_set)return ESP_ERR_NVS_NOT_FOUND;*v=host_u16;return ESP_OK;}
 esp_err_t nvs_set_u16(nvs_handle_t h,const char *k,uint16_t v) {if(host_commit_fail)return ESP_FAIL;assert(!strcmp(k,"auth_fail"));host_u16=v;host_u16_set=1;return ESP_OK;}
 esp_err_t nvs_get_u32(nvs_handle_t h,const char *k,uint32_t *v) {return ESP_ERR_NOT_FOUND;}
 esp_err_t nvs_get_blob(nvs_handle_t h,const char *k,void *v,size_t *n) {if(!blob_len)return ESP_ERR_NOT_FOUND;assert(*n>=blob_len);memcpy(v,blob,blob_len);*n=blob_len;return ESP_OK;}
 esp_err_t nvs_set_blob(nvs_handle_t h,const char *k,const void *v,size_t n) {if(host_commit_fail)return ESP_FAIL;assert(n<=sizeof(blob));memcpy(blob,v,n);blob_len=n;return ESP_OK;}
-esp_err_t nvs_commit(nvs_handle_t h) {return host_commit_fail?ESP_FAIL:ESP_OK;}
+esp_err_t nvs_commit(nvs_handle_t h) {return host_nvs_commit_error?host_nvs_commit_error:host_commit_fail?ESP_FAIL:ESP_OK;}
 int httpd_req_recv(httpd_req_t *r,char *out,size_t n) {size_t left=r->content_len-r->offset;if(n>left)n=left;if(n>13)n=13;memcpy(out,r->body+r->offset,n);r->offset+=n;return n;}
 esp_err_t httpd_resp_set_type(httpd_req_t *r,const char *s) {return ESP_OK;}
 esp_err_t httpd_resp_set_status(httpd_req_t *r,const char *s) {snprintf(r->status,sizeof(r->status),"%s",s);return ESP_OK;}
