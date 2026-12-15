@@ -4,8 +4,10 @@
 
 This is a **development build for disposable test data**. It has not had an
 independent security audit, and several protections are knowingly missing
-(device-bound keys, HTTPS, Secure Boot, flash encryption, persistent retry limits).
-These are listed in [`docs/THREAT_MODEL.md`](../docs/THREAT_MODEL.md) and the README
+(device-bound keys, HTTPS, Secure Boot, flash encryption). The unlock retry
+counter is kept in NVS since 1.2.0, but someone who can reflash or erase the chip
+can reset it.
+These are listed in [`docs/THREAT_MODEL.md`](https://github.com/Pnwcomputers/esp32-s3-encrypted-vault/blob/main/docs/THREAT_MODEL.md) and the README
 roadmap. They're known limitations, so there's no need to report them as
 vulnerabilities.
 
@@ -13,17 +15,17 @@ vulnerabilities.
 
 | Version | Supported |
 |---------|-----------|
-| 1.0.x   | ✅ |
-| Older development snapshots | ❌ |
+| 1.2.x (latest release) | ✅ |
+| 1.1.x and earlier | ❌ |
 
-Fixes land on `main` and in the next 1.0.x release.
+Fixes land on `main` and in the next 1.2.x release. Please test against the
+[latest release](https://github.com/Pnwcomputers/esp32-s3-encrypted-vault/releases/latest)
+or `main` before reporting.
 
 ## Reporting a vulnerability
 
-**Please don't open a public issue.** Instead, use either:
-
-- GitHub's private reporting: **Security → Report a vulnerability** on this repository
-- Email: **[pnwcomputers@pm.me](mailto:pnwcomputers@pm.me)**
+**Please don't open a public issue.** Instead, email
+**[pnwcomputers@pm.me](mailto:pnwcomputers@pm.me)**.
 
 Please include:
 
@@ -32,8 +34,9 @@ Please include:
 - Steps to reproduce, or a proof of concept if it's safe to share
 - The impact you observed
 
-We'll acknowledge your report, keep you informed of progress, and credit you in the
-changelog if you'd like. Please give us reasonable time to ship a fix before public
+This project is maintained by one person at Pacific Northwest Computers. Reports are
+read and handled as quickly as possible, but there is no guaranteed response time.
+You'll be kept informed of progress and credited in the changelog if you'd like. Please give us reasonable time to ship a fix before public
 disclosure.
 
 ## In scope
