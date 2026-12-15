@@ -86,6 +86,7 @@ static bool authenticated(httpd_req_t *req) {
 /* "Wait N seconds/minutes before trying again", from the shared retry delay. */
 static const char *retry_message(void) {
     static char msg[64];
+    if (vault_runtime_auth_fault()) return "Authentication state unavailable; service required";
     int64_t seconds = (vault_runtime_retry_wait_us() + 999999) / 1000000;
     if (seconds < 1) seconds = 1;
     if (seconds < 120) snprintf(msg, sizeof(msg), "Too many attempts. Wait %lld seconds and try again", (long long)seconds);
@@ -96,8 +97,7 @@ static const char *retry_message(void) {
 static bool check_credential(const char *pin) {
     if (!vault_runtime_auth_allowed()) return false;
     bool accepted = vault_storage_verify_pin(pin) == ESP_OK;
-    vault_runtime_auth_result(accepted);
-    return accepted;
+    return vault_runtime_auth_result(accepted) && accepted;
 }
 
 static void url_decode(char *dst, const char *src, size_t max_len) {
@@ -151,8 +151,11 @@ static esp_err_t api_status_handler(httpd_req_t *req) {
 }
 
 /* Successful unlock: count it, issue the browser session token and report it. */
-static esp_err_t start_session(httpd_req_t *req, const char *display_detail) {
-    vault_runtime_auth_result(true);
+static esp_err_t start_session(httpd_req_t *req, const char *display_detail, bool was_locked) {
+    if (!vault_runtime_auth_result(true)) {
+        if (was_locked) vault_storage_lock();
+        return json_error(req, "503 Service Unavailable", "Authentication state unavailable; service required");
+    }
     uint8_t token[32];
     vault_crypto_random(token, sizeof(token));
     hex_encode(token, sizeof(token), s_token);
@@ -177,6 +180,7 @@ static esp_err_t api_unlock_handler(httpd_req_t *req) {
         return httpd_resp_send(req, "{\"success\":false,\"error\":\"Missing PIN\"}", HTTPD_RESP_USE_STRLEN);
     }
 
+    bool was_locked = !vault_storage_is_unlocked();
     bool creating = !vault_storage_is_provisioned();
     const char *validation_error = NULL;
     if (!vault_storage_is_ready()) validation_error = vault_storage_unavailable_reason();
@@ -199,7 +203,7 @@ static esp_err_t api_unlock_handler(httpd_req_t *req) {
     vault_secure_zero(buf, sizeof(buf));
     httpd_resp_set_type(req, "application/json");
     if (err == ESP_OK) {
-        return start_session(req, "Ad-Hoc Web Connected");
+        return start_session(req, "Ad-Hoc Web Connected", was_locked);
     } else if (creating || err != ESP_ERR_INVALID_STATE) {
         ESP_LOGE(TAG, "Vault %s failed: %d", creating ? "setup" : "unlock", (int)err);
         if (s_display_cb) s_display_cb("STORAGE ERROR", creating ? "Vault setup failed" : "Vault unlock failed");
@@ -581,7 +585,7 @@ static esp_err_t api_recovery_unlock(httpd_req_t *req) {
     switch (err) {
     case ESP_OK:
         ESP_LOGW(TAG, "Vault unlocked with the recovery key; PIN replaced");
-        return start_session(req, "Recovery key used");
+        return start_session(req, "Recovery key used", true);
     /* A typo or wrong length is caught by the code's own check, before the card
      * is read, so it reveals nothing about the key and is not counted. */
     case ESP_ERR_INVALID_ARG:
