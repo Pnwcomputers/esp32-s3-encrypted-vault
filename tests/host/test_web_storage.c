@@ -194,6 +194,30 @@ int main(void) {
  call("/api/unlock",HTTP_POST,"{\"pin\":\"123456\"}",NULL,api_unlock_handler);
  assert(strstr(r.response,"service required")&&!vault_storage_is_unlocked());
  host_commit_fail=0;
+ // An initialized record may not silently regenerate a missing counter.
+ extern uint16_t host_schema;
+ extern int host_u16_set, host_schema_set, host_schema_write_error;
+ assert(host_schema_set && host_schema==1);
+ host_u16_set=0;
+ assert(vault_runtime_init()==ESP_ERR_INVALID_STATE && vault_runtime_auth_fault());
+ assert(!host_u16_set && !vault_runtime_auth_allowed());
+ // Unknown schema may not be silently overwritten.
+ host_u16_set=1;host_u16=5;host_schema=2;
+ assert(vault_runtime_init()==ESP_ERR_INVALID_STATE && host_schema==2 && host_u16==5);
+ // Legacy count without marker is migrated without clearing failures.
+ host_schema_set=0;host_schema_write_error=ESP_FAIL;
+ assert(vault_runtime_init()==ESP_FAIL && host_u16==5 && !host_schema_set);
+ host_schema_write_error=0;
+ assert(vault_runtime_init()==ESP_OK && host_schema_set && host_schema==1 && host_u16==5);
+ assert(!vault_runtime_auth_allowed());
+ host_time+=33000000;
+ assert(vault_runtime_auth_begin() && host_u16==6 && vault_runtime_auth_result(true));
+ // Fully absent state is still accepted for development compatibility.
+ host_schema_set=0;host_u16_set=0;host_schema_write_error=ESP_FAIL;
+ assert(vault_runtime_init()==ESP_FAIL && host_u16_set && host_u16==0 && !host_schema_set);
+ host_schema_write_error=0;
+ assert(vault_runtime_init()==ESP_OK && host_schema_set && vault_runtime_auth_allowed());
+ puts("Versioned retry record checks passed (partial loss, unknown version, legacy migration, interrupted initialization)");
  puts("Retry fault checks passed (pre-attempt reset, set failure, open/read failure, commit API error, no KDF on refused attempt)");
  free(data);puts("Host firmware regression checks passed (fragmented HTTP, sessions, settings, storage, credentials, recovery key, idle lock, USB ownership)");return 0;
 }
