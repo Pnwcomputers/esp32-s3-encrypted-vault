@@ -45,8 +45,14 @@ Do not clear enrollment or counters when storage errors occur. Review
 rollback/replay of encrypted flash; confidentiality alone cannot detect
 restoring a previous valid record. An eFuse counter per guess is not a
 viable endurance design. Define the residual physical threat explicitly.
-Current branch only adds a detected-storage-fault latch and removes
-implicit NVS erase; it does not close the pre-commit power-loss window.
+Current branch adds a pre-verification reservation in the shared runtime,
+a detected-storage-fault latch and removes implicit NVS erase. On creation
+or recovery-record absence, only the reservation is refunded. The real
+power-cut behavior and endurance remain unverified. An attacker-controlled
+card with a known valid credential can still clear the device-wide budget;
+production must bind enrollment and the success/reset policy to an approved
+vault identity and prevent arbitrary card substitution. Missing records
+and flash replay remain unresolved.
 
 ## Migration and snapshot policy
 
