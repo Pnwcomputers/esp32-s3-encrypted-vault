@@ -15,7 +15,7 @@ int64_t host_time = 1000000;
 /* Historical flag name: fails nvs_set_* before the write, and commit if called.
  * IDF v5.5.5 writes immediately; separate fault flags exercise other API errors. */
 int host_commit_fail;
-int host_retry_open_error, host_retry_read_error, host_nvs_commit_error;
+int host_retry_open_error, host_retry_read_error, host_nvs_commit_error, host_config_read_error;
 unsigned host_kdf_calls;
 static unsigned char blob[512]; static size_t blob_len;
 int64_t esp_timer_get_time(void) { return host_time; }
@@ -74,7 +74,12 @@ esp_err_t nvs_get_u8(nvs_handle_t h,const char *k,uint8_t *v) {return ESP_ERR_NO
 esp_err_t nvs_get_u16(nvs_handle_t h,const char *k,uint16_t *v) {if(host_retry_read_error)return host_retry_read_error;if(strcmp(k,"auth_fail")||!host_u16_set)return ESP_ERR_NVS_NOT_FOUND;*v=host_u16;return ESP_OK;}
 esp_err_t nvs_set_u16(nvs_handle_t h,const char *k,uint16_t v) {if(host_commit_fail)return ESP_FAIL;assert(!strcmp(k,"auth_fail"));host_u16=v;host_u16_set=1;return ESP_OK;}
 esp_err_t nvs_get_u32(nvs_handle_t h,const char *k,uint32_t *v) {return ESP_ERR_NOT_FOUND;}
-esp_err_t nvs_get_blob(nvs_handle_t h,const char *k,void *v,size_t *n) {if(!blob_len)return ESP_ERR_NOT_FOUND;assert(*n>=blob_len);memcpy(v,blob,blob_len);*n=blob_len;return ESP_OK;}
+esp_err_t nvs_get_blob(nvs_handle_t h,const char *k,void *v,size_t *n) {
+ if(host_config_read_error)return host_config_read_error;
+ if(!blob_len)return ESP_ERR_NVS_NOT_FOUND;
+ if(*n<blob_len){*n=blob_len;return ESP_ERR_NVS_INVALID_LENGTH;}
+ memcpy(v,blob,blob_len);*n=blob_len;return ESP_OK;
+}
 esp_err_t nvs_set_blob(nvs_handle_t h,const char *k,const void *v,size_t n) {if(host_commit_fail)return ESP_FAIL;assert(n<=sizeof(blob));memcpy(blob,v,n);blob_len=n;return ESP_OK;}
 esp_err_t nvs_commit(nvs_handle_t h) {return host_nvs_commit_error?host_nvs_commit_error:host_commit_fail?ESP_FAIL:ESP_OK;}
 int httpd_req_recv(httpd_req_t *r,char *out,size_t n) {size_t left=r->content_len-r->offset;if(n>left)n=left;if(n>13)n=13;memcpy(out,r->body+r->offset,n);r->offset+=n;return n;}
