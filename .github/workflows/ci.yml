@@ -78,6 +78,8 @@ jobs:
           python-version: '3.12'
       - name: Python syntax (desktop, tests, tools)
         run: python -m compileall -q desktop tests tools
+      - name: Inactive hardware configuration contract tests
+        run: python tests/test_security_config_contract.py
       - name: Shell script syntax
         run: git ls-files -z '*.sh' | xargs -0 -r -n1 bash -n
       - name: No new whitespace errors or conflict markers
