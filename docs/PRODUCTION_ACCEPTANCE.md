@@ -27,6 +27,8 @@ requirements, not current guarantees. A device without an enrolled
 working transport must not be permanently locked out by provisioning;
 test the enrollment and replacement recovery flow first.
 
+See [transient communication buffer hardening](COMMUNICATION_BUFFER_HARDENING.md) for the implemented limited buffer cleanup and remaining interface work.
+
 Review logging and memory: no PIN, recovery code, Wi-Fi PSK, token, DEK,
 HMAC output, filenames, content, raw request/response or detailed
 per-user activity in production logs. Current logs include SSID, timing
