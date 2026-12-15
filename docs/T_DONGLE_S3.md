@@ -59,7 +59,7 @@ Each holds `merged-binary.bin`, the separate images with `flash_args`,
 
 ## Flash from a browser
 
-The [T-Dongle browser flashing quick start](WEB_FLASHING.md#quick-start-lilygo-t-dongle-s3) covers Spacehuhn, Espressif and Adafruit tools. Use the T-Dongle-S3 image, not the Waveshare build. Flash the CI merged image or the 1.2.1+ T-Dongle release merged image at `0x0`; this resets ESP settings. For a compatible application-only update, select the T-Dongle `esp32_vault.bin` at `0x10000` without full erase. Enter BOOT mode as described below. Browser flashing is not yet hardware-verified.
+The [T-Dongle browser flashing quick start](WEB_FLASHING.md#quick-start-lilygo-t-dongle-s3) covers Spacehuhn, Espressif and Adafruit tools. Use the T-Dongle-S3 image, not the Waveshare build. Flash the CI merged image or the 1.2.1+ T-Dongle release merged image at `0x0`; this resets ESP settings. For a compatible application-only update, select the T-Dongle `esp32_vault.bin` from its CI artifact or local build at `0x10000` without full erase; the Waveshare release application is not interchangeable. Enter BOOT mode as described below. Browser flashing is not yet hardware-verified.
 
 ## Flash on Windows
 
@@ -78,13 +78,13 @@ The [T-Dongle browser flashing quick start](WEB_FLASHING.md#quick-start-lilygo-t
    py -m esptool --chip esp32s3 --port COM5 --baud 460800 write-flash 0x0 merged-binary.bin
    ```
 
-   The merged image also clears saved settings. For a later update that keeps
-   them, write only the application:
+   The merged image clears saved NVS settings. For a compatible later update
+   that normally preserves them, write only the matching T-Dongle application:
    `py -m esptool --chip esp32s3 --port COM5 --baud 460800 write-flash 0x10000 esp32_vault.bin`
 6. Unplug the dongle and plug it back in **without** holding BOOT.
 
 The microSD card sits inside the dongle's USB plug, so insert it before
-plugging in. Flashing never touches the card.
+plugging in. Normal firmware flashing targets internal ESP flash, not the card. Back up the card and use disposable data; eject and lock before unplugging.
 
 ## First boot checks
 
