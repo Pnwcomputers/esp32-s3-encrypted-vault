@@ -1,6 +1,6 @@
 # Installation and local build
 
-For prebuilt firmware on either supported board, see [browser-based flashing](WEB_FLASHING.md) (no Python or ESP-IDF required) or the [command-line installation instructions](../README.md#flash-prebuilt-firmware-no-toolchain-needed). Verify the board image, offsets and checksums before programming.
+For prebuilt firmware on either supported board, see [browser-based flashing](WEB_FLASHING.md) ([Waveshare quick start](WEB_FLASHING.md#quick-start-waveshare-esp32-s3-lcd-147), [T-Dongle quick start](WEB_FLASHING.md#quick-start-lilygo-t-dongle-s3)) (no Python or ESP-IDF required) or the [command-line installation instructions](../README.md#flash-prebuilt-firmware-no-toolchain-needed). Verify the board image, offsets and checksums before programming.
 
 Use the exact Waveshare ESP32-S3-LCD-1.47 and expendable FAT32 media. This source was clean-built for ESP32-S3 with **ESP-IDF 5.5.5**; the manifest and lockfile pin the resolved components. ESP-IDF 6.2 is not the supported build environment for this snapshot.
 
