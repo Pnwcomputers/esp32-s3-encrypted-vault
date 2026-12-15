@@ -25,6 +25,11 @@ The firmware is open source (MIT), so you can read exactly how your data is prot
 
 Development firmware for the [**Waveshare ESP32-S3-LCD-1.47**](https://a.co/d/0b47s5Qs) (specifically the USB-A thumb-drive form factor) that turns a plain microSD card into an encrypted vault. The card holds only AES-256-GCM ciphertext. The device hosts its own Wi-Fi access point and web portal; after you unlock there, the ESP32 exposes the decrypted volume to the host computer as a real USB drive, decrypting and encrypting every block on the fly. No router, no internet, no buttons, no touch input. The same firmware also builds for the [**LILYGO T-Dongle-S3**](docs/T_DONGLE_S3.md) USB stick.
 
+<p align="center">
+  <img src="assets/vault-unlocked.webp" alt="ESP32-S3 Encrypted Vault Drive prototype connected over USB, with the LCD showing VAULT UNLOCKED and free storage" width="700"/>
+</p>
+<p align="center"><em>Real hardware prototype in its unlocked state, showing available storage and the illuminated enclosure.</em></p>
+
 > ⚠️ **This is a development build for disposable test data.** The ESP-IDF 5.5.5 target build is clean, the host regression suite passes, and the encrypted USB drive has been verified creating, mounting (FAT32), reading and writing on real Windows. Device-bound keys, authenticated transport, Secure Boot/flash encryption and an independent security review are **not** done; see [Security Model & Limits](#️-security-model--limits).
 
 > 🐢 **Intended use: small files.** The vault is meant for small files such as text documents, notes, configs and keys, not large media, disk images or backups. The ESP32-S3 has only a [USB 2.0 Full-Speed](https://documentation.espressif.com/esp32-s3_datasheet_en.pdf) interface (12 Mbit/s, so at most about 1.5 MB/s before USB protocol overhead), and every block is also encrypted or decrypted and written to or read from the microSD card on the fly. Expect real transfers to be well below 1.5 MB/s. On the Waveshare board the device itself reads and decrypts at about 12 MB/s, so the USB link is the limit; the copy rate seen by the computer has not been timed yet. See [setup recommendations for best speed and stability](docs/PERFORMANCE.md).
