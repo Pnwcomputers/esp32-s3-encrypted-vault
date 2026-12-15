@@ -1,4 +1,4 @@
-# Flash firmware from a web browser
+# Flash Firmware via Web Browser
 
 These procedures describe how to install prebuilt ESP32 Vault firmware using
 Web Serial instead of Python, ESP-IDF or Arduino IDE. They are source-checked,
