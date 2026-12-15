@@ -372,13 +372,18 @@ void app_main(void) {
         return;
     }
 
-    ESP_ERROR_CHECK(vault_config_init());
-    vault_config_get(&s_boot_cfg);
+    /* Check retry state before configuration initialization can write defaults. */
     ret = vault_runtime_init();
     if (ret != ESP_OK) {
         ESP_LOGE(TAG, "Authentication state unavailable (%d); services disabled", (int)ret);
         return;
     }
+    ret = vault_config_init();
+    if (ret != ESP_OK) {
+        ESP_LOGE(TAG, "Configuration unavailable (%d); services disabled", (int)ret);
+        return;
+    }
+    vault_config_get(&s_boot_cfg);
     (void)vault_status_led_init();
     vault_status_led_set_mode(s_boot_cfg.led_mode);
     init_lcd();
