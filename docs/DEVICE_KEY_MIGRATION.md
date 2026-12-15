@@ -17,7 +17,7 @@ see [security plan](PRODUCTION_SECURITY.md#signing-and-custody). Keep NVS keys,
 signing keys, device binding key, recovery secret and data encryption key
 (DEK) in separate domains.
 
-Candidate for cryptographic review: use a password KDF with a per-wrapper
+See the [candidate derivation and public test vectors](DEVICE_KDF_V2_REFERENCE.md) for a concrete proposed byte encoding and independent library comparison. Candidate for cryptographic review: use a password KDF with a per-wrapper
 random salt, combine its output with a domain-separated device HMAC using
 standard reviewed primitives, then derive a 256-bit wrapping key via HKDF.
 Do not implement until the exact versioned encoding, KDF parameters,

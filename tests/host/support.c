@@ -60,19 +60,32 @@ esp_err_t vault_gcm_encrypt(vault_gcm_t *c,const uint8_t *iv,size_t il,const uin
 esp_err_t vault_gcm_decrypt(vault_gcm_t *c,const uint8_t *iv,size_t il,const uint8_t *aad,size_t al,const uint8_t *in,size_t n,const uint8_t *tag,size_t tl,uint8_t *out) {
  return c?vault_crypto_aes_gcm_decrypt(c->key,iv,il,aad,al,in,n,tag,tl,out):ESP_ERR_INVALID_ARG;
 }
-uint16_t host_u16; int host_u16_set; /* One u16 key: the retry counter. */
+uint16_t host_u16, host_schema; int host_u16_set, host_schema_set;
+int host_schema_write_error;
 esp_err_t nvs_open(const char *n,int mode,nvs_handle_t *h) {
  if (!strcmp(n,"vault_rt")) {
   if (host_retry_open_error) return host_retry_open_error;
-  if (mode==NVS_READONLY && !host_u16_set) return ESP_ERR_NVS_NOT_FOUND;
+  if (mode==NVS_READONLY && !host_u16_set && !host_schema_set) return ESP_ERR_NVS_NOT_FOUND;
  }
  *h=1;return ESP_OK;
 }
 void nvs_close(nvs_handle_t h) {}
 esp_err_t nvs_get_str(nvs_handle_t h,const char *k,char *v,size_t *n) {return ESP_ERR_NOT_FOUND;}
 esp_err_t nvs_get_u8(nvs_handle_t h,const char *k,uint8_t *v) {return ESP_ERR_NOT_FOUND;}
-esp_err_t nvs_get_u16(nvs_handle_t h,const char *k,uint16_t *v) {if(host_retry_read_error)return host_retry_read_error;if(strcmp(k,"auth_fail")||!host_u16_set)return ESP_ERR_NVS_NOT_FOUND;*v=host_u16;return ESP_OK;}
-esp_err_t nvs_set_u16(nvs_handle_t h,const char *k,uint16_t v) {if(host_commit_fail)return ESP_FAIL;assert(!strcmp(k,"auth_fail"));host_u16=v;host_u16_set=1;return ESP_OK;}
+esp_err_t nvs_get_u16(nvs_handle_t h,const char *k,uint16_t *v) {
+ if(host_retry_read_error)return host_retry_read_error;
+ if(!strcmp(k,"auth_schema")&&host_schema_set){*v=host_schema;return ESP_OK;}
+ if(!strcmp(k,"auth_fail")&&host_u16_set){*v=host_u16;return ESP_OK;}
+ return ESP_ERR_NVS_NOT_FOUND;
+}
+esp_err_t nvs_set_u16(nvs_handle_t h,const char *k,uint16_t v) {
+ if(host_commit_fail)return ESP_FAIL;
+ if(!strcmp(k,"auth_schema")) {
+  if(host_schema_write_error)return host_schema_write_error;
+  host_schema=v;host_schema_set=1;return ESP_OK;
+ }
+ assert(!strcmp(k,"auth_fail"));host_u16=v;host_u16_set=1;return ESP_OK;
+}
 esp_err_t nvs_get_u32(nvs_handle_t h,const char *k,uint32_t *v) {return ESP_ERR_NOT_FOUND;}
 esp_err_t nvs_get_blob(nvs_handle_t h,const char *k,void *v,size_t *n) {
  if(host_config_read_error)return host_config_read_error;
