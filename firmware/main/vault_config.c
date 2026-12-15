@@ -105,8 +105,13 @@ esp_err_t vault_config_init(void) {
         }
         nvs_close(h);
         ESP_LOGI(TAG, "Config loaded from NVS. SSID: %s", s_active_cfg.wifi_ssid);
-    } else {
+    } else if (err == ESP_ERR_NVS_NOT_FOUND) {
         ESP_LOGI(TAG, "No saved config in NVS; initialized with defaults");
+    } else {
+#ifdef ESP_PLATFORM
+        bootloader_random_disable();
+#endif
+        return err;
     }
 
     /* No device keeps the shared factory password: first boot, an upgrade
@@ -124,9 +129,14 @@ esp_err_t vault_config_init(void) {
 #ifdef ESP_PLATFORM
     bootloader_random_disable();
 #endif
+    if (needs_save) {
+        err = vault_config_save(&s_active_cfg);
+        if (err != ESP_OK) {
+            ESP_LOGE(TAG, "Configuration could not be saved; startup must stop");
+            return err;
+        }
+    }
     s_inited = true;
-    if (needs_save && vault_config_save(&s_active_cfg) != ESP_OK)
-        ESP_LOGW(TAG, "Wi-Fi password could not be saved; it will change at the next boot");
     return ESP_OK;
 }
 
