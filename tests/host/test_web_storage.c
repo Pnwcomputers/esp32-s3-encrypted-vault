@@ -1,4 +1,5 @@
 #include <assert.h>
+#include "nvs.h"
 #include <stdio.h>
 #include <sys/stat.h>
 #include <unistd.h>
