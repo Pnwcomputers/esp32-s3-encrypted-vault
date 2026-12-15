@@ -258,6 +258,7 @@ See [validation results](docs/VALIDATION.md) and the [remaining hardware checks]
 | Best speed & stability: setup recommendations | [`docs/PERFORMANCE.md`](docs/PERFORMANCE.md) |
 | Certification & tamper resistance | [Roadmap](docs/CERTIFICATION_AND_TAMPER_RESISTANCE.md) |
 | Production boot, update and recovery design | [Production security](docs/PRODUCTION_SECURITY.md) |
+| Reversible signed OTA laboratory | [OTA lab](docs/OTA_LAB.md) |
 | Device key binding and media migration | [Design proposal](docs/DEVICE_KEY_MIGRATION.md) |
 | Production access and acceptance tests | [Hardware evidence plan](docs/PRODUCTION_ACCEPTANCE.md) |
 | More boards & Android manager app | [Roadmap](docs/ROADMAP_BOARDS_AND_ANDROID.md) |
