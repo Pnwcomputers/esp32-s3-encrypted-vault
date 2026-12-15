@@ -364,17 +364,26 @@ void init_ui(void) {
 void app_main(void) {
     ESP_LOGI(TAG, "Booting ESP32 Vault on %s...", VAULT_BOARD_NAME);
     esp_err_t ret = nvs_flash_init();
-    if (ret == ESP_ERR_NVS_NO_FREE_PAGES || ret == ESP_ERR_NVS_NEW_VERSION_FOUND) {
-        /* Fresh/unformatted or version-changed NVS: reformat once and retry so a
-         * first boot on a blank chip recovers instead of aborting. */
-        ESP_ERROR_CHECK(nvs_flash_erase());
-        ret = nvs_flash_init();
+    /* Never erase persistent security state on an initialization error.
+     * Blank supported NVS initializes normally; incompatible or damaged NVS
+     * needs explicit service. No storage, radio or USB service is started. */
+    if (ret != ESP_OK) {
+        ESP_LOGE(TAG, "NVS initialization failed (%d); services disabled", (int)ret);
+        return;
     }
-    ESP_ERROR_CHECK(ret);
 
-    ESP_ERROR_CHECK(vault_config_init());
+    /* Check retry state before configuration initialization can write defaults. */
+    ret = vault_runtime_init();
+    if (ret != ESP_OK) {
+        ESP_LOGE(TAG, "Authentication state unavailable (%d); services disabled", (int)ret);
+        return;
+    }
+    ret = vault_config_init();
+    if (ret != ESP_OK) {
+        ESP_LOGE(TAG, "Configuration unavailable (%d); services disabled", (int)ret);
+        return;
+    }
     vault_config_get(&s_boot_cfg);
-    ESP_ERROR_CHECK(vault_runtime_init());
     (void)vault_status_led_init();
     vault_status_led_set_mode(s_boot_cfg.led_mode);
     init_lcd();

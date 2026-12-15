@@ -1,5 +1,7 @@
 # Physical-board validation still required
 
+For a future production image, use the separate [production acceptance matrix](PRODUCTION_ACCEPTANCE.md). Do not enable security fuses on ordinary development units.
+
 Target: Waveshare ESP32-S3-LCD-1.47, without touch input. Retained source pins: LCD MOSI45/SCLK40/CS42/DC41/RST39/backlight48; SD CLK14/CMD15/D0=16/D1=18/D2=17/D3=21; RGB LED38. Verify the exact board revision and schematic. No navigation-button wiring is required.
 
 For the LILYGO T-Dongle-S3 build, repeat every step below on that board with its pins from [T_DONGLE_S3.md](T_DONGLE_S3.md), starting with that page's first boot checks. Also record free internal heap (`heap_caps_get_free_size(MALLOC_CAP_INTERNAL)` and its minimum) with Wi-Fi, Bluetooth, USB and the drive all active, and time a large copy to the drive.

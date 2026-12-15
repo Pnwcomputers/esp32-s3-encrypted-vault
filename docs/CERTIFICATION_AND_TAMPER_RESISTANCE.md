@@ -25,6 +25,8 @@ servicing, so test the assembled product.
 
 ## Firmware & Key Work Before Production
 
+The [production security plan](PRODUCTION_SECURITY.md), [device-key migration design](DEVICE_KEY_MIGRATION.md) and [production acceptance matrix](PRODUCTION_ACCEPTANCE.md) expand the following work into explicit gates. They are proposals, not certification or proof of physical tests.
+
 1. **Establish a trusted boot and service path.** Design Secure Boot v2, release
    flash encryption, NVS encryption, restricted debug/download access and
    production logging together. The current partition table has a single factory

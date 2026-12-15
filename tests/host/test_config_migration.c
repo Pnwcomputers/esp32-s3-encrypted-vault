@@ -46,6 +46,22 @@ int main(void) {
     /* Reset gives a fresh random password, not the factory one. */
     assert(vault_config_reset_defaults()==ESP_OK);reload(&cfg);
     assert(valid_random_pass(cfg.wifi_pass) && !cfg.ble_enabled);
+    /* A current record that is unreadable or invalid is not a missing record. */
+    extern int host_config_read_error;
+    host_config_read_error=ESP_ERR_NVS_TYPE_MISMATCH;s_inited=false;
+    assert(vault_config_init()==ESP_ERR_NVS_TYPE_MISMATCH && !s_inited);
+    host_config_read_error=0;
+    old=cfg;memset(old.wifi_pass,'x',sizeof(old.wifi_pass));
+    assert(nvs_set_blob(0,"config_v1",&old,sizeof(old))==ESP_OK);
+    assert(vault_config_init()==ESP_ERR_INVALID_ARG && !s_inited);
+    assert(nvs_set_blob(0,"config_v1",&cfg,sizeof(cfg))==ESP_OK);reload(&cfg);
+    /* Configuration migration must not continue if its new state cannot be saved. */
+    extern int host_commit_fail;
+    set_defaults(&old);
+    assert(nvs_set_blob(0,"config_v1",&old,VAULT_CONFIG_LEGACY_SIZE)==ESP_OK);
+    host_commit_fail=1;s_inited=false;
+    assert(vault_config_init()!=ESP_OK && !s_inited);
+    host_commit_fail=0;reload(&cfg);
     /* Passwords are distinct and use every symbol. */
     char seen[256]={0},prev[65]="";
     for (int i=0;i<400;i++){char p[65];vault_config_random_wifi_pass(p);assert(valid_random_pass(p)&&strcmp(p,prev));

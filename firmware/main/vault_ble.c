@@ -95,20 +95,24 @@ int32_t vault_ble_passkey(void) { return atomic_load(&s_passkey); }
 static enum result unlock_and_export(void) {
     if (!vault_storage_is_ready() || !vault_storage_is_provisioned()) return STORAGE_ERROR;
     if (!vault_runtime_auth_allowed()) return RETRY_LATER;
+    if (!vault_runtime_auth_begin()) return STORAGE_ERROR;
 
     int64_t started = esp_timer_get_time();
     bool was_locked = !vault_storage_is_unlocked();
     esp_err_t err = vault_storage_unlock(s_request.pin);
     int64_t authenticated = esp_timer_get_time();
     if (err != ESP_OK) {
+        (void)vault_runtime_auth_result(false);
         if (err == ESP_ERR_INVALID_STATE) {
-            vault_runtime_auth_result(false);
             vault_status_led_set_state(VAULT_LED_AUTH_FAILURE);
             return BAD_PIN;
         }
         return STORAGE_ERROR;
     }
-    vault_runtime_auth_result(true);
+    if (!vault_runtime_auth_result(true)) {
+        if (was_locked) vault_storage_lock();
+        return STORAGE_ERROR;
+    }
     if (was_locked) vault_web_revoke_session();
     vault_runtime_touch();
     vault_status_led_set_state(VAULT_LED_AUTH_SUCCESS);
