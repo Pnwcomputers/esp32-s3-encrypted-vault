@@ -159,3 +159,19 @@ jobs:
           name: ${{ steps.package.outputs.tdongle }}
           path: flash-tdongle/
           if-no-files-found: error
+
+  ota-lab:
+    name: ota-lab
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build isolated signed OTA lab and verify image signatures
+        uses: espressif/esp-idf-ci-action@v1
+        with:
+          esp_idf_version: v5.5.5
+          target: esp32s3
+          path: firmware/ota_lab
+          command: bash build_lab.sh /tmp/vault-ota-lab-evidence
+      # Lab artifacts and signing keys are intentionally never published.
