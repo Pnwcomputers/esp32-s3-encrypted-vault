@@ -57,6 +57,10 @@ CI builds both boards in the `build` check and uploads two downloads:
 Each holds `merged-binary.bin`, the separate images with `flash_args`,
 `sdkconfig.built`, `BOARD.txt` and `SHA256SUMS`.
 
+## Flash from a browser
+
+The [web flashing guide](WEB_FLASHING.md) covers Spacehuhn, Espressif and Adafruit tools. Use the T-Dongle-S3 image, not the Waveshare build. Flash the CI merged image or the 1.2.1+ T-Dongle release merged image at `0x0`; this resets ESP settings. For a compatible application-only update, select the T-Dongle `esp32_vault.bin` at `0x10000` without full erase. Enter BOOT mode as described below. Browser flashing is not yet hardware-verified.
+
 ## Flash on Windows
 
 1. Install esptool: `py -m pip install esptool`
