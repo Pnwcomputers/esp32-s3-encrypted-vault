@@ -97,6 +97,10 @@ USB has no unlock command. Unlock through the web portal first.
 ### An upload was interrupted and now everything says "busy"
 The interrupted transfer holds its slot. Lock and unlock the vault, then retry.
 
+## Firmware flashing from a browser
+
+For missing serial ports, BOOT mode, failed connections, incorrect firmware images and safe recovery without formatting the card, see [web flashing troubleshooting](WEB_FLASHING.md#troubleshooting).
+
 ## Building
 
 ### Build fails with ESP-IDF 6.x or a different 5.x
