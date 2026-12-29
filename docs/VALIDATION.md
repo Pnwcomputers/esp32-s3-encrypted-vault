@@ -1,6 +1,6 @@
 # Validation results — 2026-10-19
 
-## USB mount performance changes � 2026-10-29
+## USB mount performance changes — 2026-10-29
 
 The 64 GB device initially kept Explorer waiting during mount. Live CDC
 instrumentation recorded 29,619 reads over approximately 124 seconds, zero

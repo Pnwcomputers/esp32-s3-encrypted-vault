@@ -1,5 +1,7 @@
 # Security development roadmap: continuation
 
+> The order of work across the whole project is in [TODO.md](../TODO.md). This page keeps the full security backlog behind it. Pull requests 35 and 36 were merged after the checkpoint below was written.
+
 This is the working backlog for the next development session and subsequent
 software implementation. It complements the [security architecture](PRODUCTION_SECURITY.md)
 and [acceptance matrix](PRODUCTION_ACCEPTANCE.md); it does not replace their

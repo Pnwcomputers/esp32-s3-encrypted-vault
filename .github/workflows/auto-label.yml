@@ -3,12 +3,22 @@ on:
   issues:
     types: [opened]
 
+permissions:
+  contents: read
+  issues: write
+
 jobs:
   label:
     runs-on: ubuntu-latest
     steps:
       - name: Auto label
-        uses: github/issue-labeler@v3
+        # This action has no "v3" tag, only full versions such as v3.5.
+        uses: github/issue-labeler@ccca1e16fcb66762200e616fc29b57b940c1cb67 # v3.5
         with:
           repo-token: ${{ secrets.GITHUB_TOKEN }}
           configuration-path: .github/labeler.yml
+          enable-versioned-regex: 0
+          # Title only: nearly every report or to-do item says "fail" or "docs"
+          # somewhere in its text.
+          include-title: 1
+          include-body: 0

@@ -16,7 +16,7 @@ Every 4 KB block is encrypted, and writes are committed to the card through a du
 Make sure the vault is **unlocked**, USB access is enabled in Device settings, and the card has at least ~66 MB free (the FAT32 volume is built from free space at creation). Current firmware requires the board's **PSRAM** to be enabled — if you built older firmware with PSRAM off, the drive allocation fails; rebuild from this repo. The device never auto-formats the card.
 
 ### 🔑 Can I use a security key?
-Not yet. The credential is a PIN or passphrase (6–63 UTF-8 bytes). FIDO/WebAuthn hardware keys and recovery-key enrollment are on the [roadmap](README.md#-roadmap-reliability--security), not implemented.
+Not yet. The credential is a PIN or passphrase (6–63 UTF-8 bytes). FIDO/WebAuthn hardware keys and recovery-key enrollment are on the [roadmap](ROADMAP.md), not implemented.
 
 ### 🧯 What if I forget the credential?
 There is **no recovery wrapper** — the data key is unrecoverable without the PIN/passphrase. Resetting Wi-Fi settings does not recover encrypted files. Keep backups and preserve the original card before experimenting.

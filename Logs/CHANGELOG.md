@@ -8,6 +8,19 @@ Dated sections before 1.0.0 record development history before the first release.
 
 ## [Unreleased]
 
+### Docs: one roadmap and one to-do list
+- `ROADMAP.md` and `TODO.md` in the repository root say what works, what is not
+  proven yet and what comes next. The README's roadmap list moved there, and
+  the older planning pages in `docs/` point to them. `lint` checks their layout.
+
+### CI: link check and issue labels do their job
+- The link check stopped at one wrongly encoded character in
+  `docs/VALIDATION.md` and still passed. The character is fixed, and the check
+  now fails when a page links to a file that isn't in the repository. Links to
+  websites are listed in the job summary and never fail it.
+- The issue labeler asked for a version that doesn't exist, so it could not
+  have started. It now uses 3.5 and looks at issue titles only.
+
 ### Docs: security policy matches the current release
 - `.github/SECURITY.md` now asks for reports by email only, since GitHub
   private vulnerability reporting is not turned on for this repository.

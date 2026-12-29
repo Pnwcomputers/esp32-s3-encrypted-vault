@@ -1,5 +1,7 @@
 # Implementation status and next steps
 
+> Early snapshot, kept for history. The current order of work is in [TODO.md](../TODO.md).
+
 ## Integrated in this snapshot
 
 - Persistent SoftAP and embedded web controller; no physical navigation input.
