@@ -14,7 +14,7 @@ Thanks for your interest in contributing! This is **security-sensitive embedded 
 ### 💡 Feature Requests
 - Use the feature request template; tag the title with `[FEATURE]`
 - Describe the use case and the security/reliability impact
-- Check the [Roadmap](../README.md#-roadmap-reliability--security) first — it may already be planned
+- Check the [Roadmap](../ROADMAP.md) and the [to-do list](../TODO.md) first — it may already be planned
 
 ### 🔧 Code Contributions
 - Fork, branch, keep the host test suite green, and update docs

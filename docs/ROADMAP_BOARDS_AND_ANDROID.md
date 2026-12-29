@@ -1,5 +1,7 @@
 # Roadmap: T-Dongle-S3 support and the Android manager app
 
+> The current order of work is in [TODO.md](../TODO.md).
+
 Section 1 is in progress: the T-Dongle-S3 build exists (see
 [`T_DONGLE_S3.md`](T_DONGLE_S3.md)) and waits for hardware validation.
 Section 2 is planned and not started.

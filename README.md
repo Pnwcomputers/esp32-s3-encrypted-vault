@@ -251,6 +251,7 @@ See [validation results](docs/VALIDATION.md) and the [remaining hardware checks]
 
 | Topic | Document |
 |-------|----------|
+| Roadmap & next steps | [`ROADMAP.md`](ROADMAP.md), [`TODO.md`](TODO.md) |
 | Installation & build | [`docs/INSTALLATION.md`](docs/INSTALLATION.md) |
 | Browser-based firmware flashing | [`docs/WEB_FLASHING.md`](docs/WEB_FLASHING.md) |
 | Device settings & HTTP API | [`docs/CONFIGURATION.md`](docs/CONFIGURATION.md) |
@@ -317,6 +318,7 @@ esp32-s3-encrypted-vault/
 ├── docs/                          # Threat model, protocol, validation, etc.
 │   └── archive/                   # Original design spec (historical)
 ├── Logs/CHANGELOG.md              # Release history
+├── ROADMAP.md, TODO.md            # Where the project is going and the next steps, in order
 ├── .github/                       # CI, issue/PR templates, contributing, security policy
 └── artifacts/                     # Build outputs (gitignored)
 ```
@@ -336,32 +338,7 @@ esp32-s3-encrypted-vault/
 
 ## 🔮 Roadmap: Reliability & Security
 
-### 🧱 Reliability
-
-- **⚡ USB write throughput**; Writes are now cached and committed in batches (previously ~13 KB/s, one journaled block at a time). The [read-only USB diagnostics capture](docs/USB_DRIVE.md#usb-diagnostics-capture) records versioned JSON Lines for repeatable tests. Still to do: measure on hardware, and make the cache size/idle-commit delay configurable.
-- **🧯 Power-loss hardening**; Move beyond backup-rename recovery toward a true transactional/journaled guarantee across arbitrary SD power loss, with stress tests around catalog, credential and volume-root replacement.
-- **🔁 In-web volume recovery**; A deliberate "reset/recreate USB volume" action so a stale or undecryptable header can never dead-end the drive without pulling the card.
-- **📏 Capacity reclaim/resize**; Grow or reclaim USB-drive capacity after deleting legacy files (currently fixed at creation time).
-- **🧪 Expanded on-device validation**; Eject/remount and power-cycle persistence on Windows, maximum (256-entry) catalogs, multi-megabyte transfers, and stack-watermark/minimum-heap measurement under combined Wi-Fi + LCD + USB load.
-- **🔌 Transport robustness**; Harden overlapping Wi-Fi/USB operations, USB disconnect mid-transfer, and idle-lock interactions with in-flight writes.
-
-### 🔒 Security
-
-See the [security development continuation roadmap](docs/ROADMAP_SECURITY_DEVELOPMENT.md) for the current checkpoint, next implementation sequence, and software versus physical verification gates.
-
-- **🧬 Device-bound key derivation**; Mix an eFuse-held device secret into the KDF so a copied card is not offline-guessable, and gate reads to the physical device.
-- **🧮 Stronger / upgradable KDF**; Higher PBKDF2 cost or a memory-hard function (e.g. Argon2), with versioned on-card format migration.
-- **🌐 Authenticated transport**; HTTPS/TLS (or an equivalent authenticated channel) for the portal instead of HTTP-over-WPA2, plus hardened session-token handling.
-- **🧊 Platform hardening**; Secure Boot, flash encryption for NVS/settings, and signed OTA updates; enabled only after review and with documented recovery.
-- **🔙 Anti-rollback**; Monotonic version/nonce counters to resist restoring an older valid card image, and a defined nonce-allocation policy.
-- **🗝️ 2FA**; Optional FIDO/WebAuthn security-key enrollment. (The recovery key is done: [`docs/RECOVERY_KEY.md`](docs/RECOVERY_KEY.md).)
-- **🕵️ Metadata minimization**; Reduce observable file counts/lengths/allocation patterns where feasible.
-- **🔎 Independent security review**; A third-party audit before any non-disposable use.
-
-### 🧩 Hardware & Apps
-
-- **🔌 LILYGO T-Dongle-S3 support** (hardware checks passed for Wi-Fi unlock and the USB drive; Bluetooth untested, large transfers not yet measured); The same firmware builds for the T-Dongle-S3 USB stick through a per-board pin/display/LED layer, with a 16 KB write cache because the board has no PSRAM. CI already builds a flashable download for it. The 1.2.0 release image cannot enable the USB drive on this board (it runs out of internal RAM); 1.2.1 fixes that. Releases from 1.2.1 attach a single merged image for it. Still to do: Bluetooth and long-transfer checks, and a full release package with separate images like the Waveshare one. See [`docs/T_DONGLE_S3.md`](docs/T_DONGLE_S3.md) and [`docs/ROADMAP_BOARDS_AND_ANDROID.md`](docs/ROADMAP_BOARDS_AND_ANDROID.md).
-- **📱 Android manager app**; Connect to, control and manage the vault from a phone instead of joining its Wi-Fi and opening a browser, including a way to recover the encrypted microSD card on another device if the board breaks. [Goals](docs/ROADMAP_BOARDS_AND_ANDROID.md#2-android-manager-app).
+What works, what is not proven yet and where the project is going is in [ROADMAP.md](ROADMAP.md). The next steps, in order, are in [TODO.md](TODO.md). The full security backlog is in the [security development roadmap](docs/ROADMAP_SECURITY_DEVELOPMENT.md).
 
 ## 🤝 Contributing
 

@@ -1,6 +1,8 @@
+# One regex per label, matched against the issue title only.
+# See .github/workflows/auto-label.yml.
 "bug":
-  - ".*(bug|error|fail|crash).*"
+  - '/\b(bugs?|errors?|fail(s|ed|ing|ure|ures)?|crash(es|ed)?)\b/i'
 "enhancement":
-  - ".*(feature|enhancement|improvement).*"
+  - '/\b(features?|enhancements?|improvements?)\b/i'
 "documentation":
-  - ".*(doc|readme|guide).*"
+  - '/\b(docs?|documentation|readme|guides?)\b/i'
