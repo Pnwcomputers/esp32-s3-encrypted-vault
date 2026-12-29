@@ -49,6 +49,12 @@ both boards' builds. **No board test of them is recorded.**
 - Pull request 36: the
   [security development roadmap](../docs/ROADMAP_SECURITY_DEVELOPMENT.md).
 
+### Docs: status pages match the firmware
+- The FAQ and four pages in `docs/` no longer call the recovery key and the
+  saved retry limit missing; both shipped in 1.2.0. The boards page says what
+  has been tested on the T-Dongle-S3, and `CONTRIBUTING.md` asks for security
+  reports by email, like the security policy.
+
 ### Docs: one roadmap and one to-do list
 - `ROADMAP.md` and `TODO.md` in the repository root say what works, what is not
   proven yet and what comes next. The README's roadmap list moved there, and

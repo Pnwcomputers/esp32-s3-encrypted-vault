@@ -16,10 +16,10 @@ Every 4 KB block is encrypted, and writes are committed to the card through a du
 Make sure the vault is **unlocked**, USB access is enabled in Device settings, and the card has at least ~66 MB free (the FAT32 volume is built from free space at creation). Current firmware requires the board's **PSRAM** to be enabled — if you built older firmware with PSRAM off, the drive allocation fails; rebuild from this repo. The device never auto-formats the card.
 
 ### 🔑 Can I use a security key?
-Not yet. The credential is a PIN or passphrase (6–63 UTF-8 bytes). FIDO/WebAuthn hardware keys and recovery-key enrollment are on the [roadmap](ROADMAP.md), not implemented.
+Not yet. The credential is a PIN or passphrase (6–63 UTF-8 bytes), with an optional [recovery key](docs/RECOVERY_KEY.md) as a backup. FIDO/WebAuthn hardware keys are on the [roadmap](ROADMAP.md), not implemented.
 
 ### 🧯 What if I forget the credential?
-There is **no recovery wrapper** — the data key is unrecoverable without the PIN/passphrase. Resetting Wi-Fi settings does not recover encrypted files. Keep backups and preserve the original card before experimenting.
+If you created a [recovery key](docs/RECOVERY_KEY.md) (firmware 1.2.0 or later), choose **Forgot your PIN? Use your recovery key** on the lock screen and set a new PIN. Without the PIN/passphrase or a valid recovery key, the files **cannot be recovered**. A recovery key can only be created while the vault is unlocked. Resetting Wi-Fi settings does not recover encrypted files. Keep backups and preserve the original card before experimenting.
 
 ### 🕵️ If someone steals the card, can they read my files?
 A removed card holds only AES-256-GCM ciphertext, so files are not directly readable. **But** a short numeric PIN is vulnerable to **offline guessing from a copied card** (there is no device-bound hardware secret yet), Use a long passphrase. See [`docs/THREAT_MODEL.md`](docs/THREAT_MODEL.md).

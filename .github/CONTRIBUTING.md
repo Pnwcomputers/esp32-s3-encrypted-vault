@@ -92,7 +92,7 @@ test(storage): add truncated-catalog regression
 
 ## 🛡️ Security Issues
 
-**Do not open a public issue for vulnerabilities.** Follow the [security policy](SECURITY.md): report privately via GitHub's **Report a vulnerability** button or email **[pnwcomputers@pm.me](mailto:pnwcomputers@pm.me)**, and allow reasonable time for a fix before disclosure.
+**Do not open a public issue for vulnerabilities.** Follow the [security policy](SECURITY.md): email **[pnwcomputers@pm.me](mailto:pnwcomputers@pm.me)**, and allow reasonable time for a fix before disclosure.
 
 ## 📞 Getting Help
 

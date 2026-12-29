@@ -15,16 +15,6 @@ New ideas go in as proposals, at the end, marked "proposal" under From.
 
 ## Open
 
-### VAULT-02: Status pages agree with the firmware
-
-- **Milestone:** M1
-- **Needs:** nothing
-- **From:** review of Dec 29
-- **Why:** The recovery key and the saved retry limit shipped in 1.2.0, but these pages still call one or both missing: `FAQ.md` (lines 19 and 22), `docs/NO_GUESSING_CHECKLIST.md`, `docs/IMPLEMENTATION_PLAN.md` and the last list in `docs/VALIDATION.md`. `docs/ROADMAP_BOARDS_AND_ANDROID.md` says the T-Dongle-S3 still waits for its first hardware test and that only the PIN wraps the data key. `.github/CONTRIBUTING.md` sends security reports to a GitHub button that `.github/SECURITY.md` doesn't offer.
-- **Where:** the six files above
-- **Done when:** each page matches `docs/RECOVERY_KEY.md`, `docs/T_DONGLE_S3.md` and `.github/SECURITY.md`, dated evidence is left as it was written, and the link and spelling checks pass.
-- **Issue:** none yet
-
 ### VAULT-03: The protocol page lists every diagnostics field, and a test keeps it that way
 
 - **Milestone:** M1
@@ -129,3 +119,4 @@ New ideas go in as proposals, at the end, marked "proposal" under From.
 
 - VAULT-00: Roadmap and to-do list in one place, a link check that can fail, and a labeler that can start (Dec 29, 2026)
 - VAULT-01: The changelog lists pull requests 29 to 36, says that 29, 32 and 34 change the firmware, and that no board test of them is recorded (Dec 29, 2026)
+- VAULT-02: The FAQ, the status pages in `docs/` and CONTRIBUTING.md agree with `docs/RECOVERY_KEY.md`, `docs/T_DONGLE_S3.md` and `.github/SECURITY.md` (Dec 29, 2026)

@@ -16,4 +16,6 @@ The clean ESP-IDF 5.5.5 build now passes with pinned components. Complete HARDWA
 
 ## Deferred security work
 
-Device-bound key derivation and stronger KDF/version migration; separate recovery wrapping; HTTPS or another authenticated transport; persistent attempt limits; nonce management; signed updates/Secure Boot/flash encryption after review; anti-rollback and power-failure stress testing. FIDO security-key enrollment is not implemented. No eFuse provisioning is included.
+Device-bound key derivation and stronger KDF/version migration; HTTPS or another authenticated transport; nonce management; signed updates/Secure Boot/flash encryption after review; anti-rollback and power-failure stress testing. FIDO security-key enrollment is not implemented. No eFuse provisioning is included.
+
+Two items from this list have shipped since, both in 1.2.0: the optional [recovery key](RECOVERY_KEY.md) and a failed-attempt counter that survives restarts.
