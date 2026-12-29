@@ -8,6 +8,11 @@ Dated sections before 1.0.0 record development history before the first release.
 
 ## [Unreleased]
 
+### Firmware: request data is cleared from memory after use
+- The web server's JSON memory, the copy of the file list and a refused or
+  incomplete request are erased before the memory is used for something else.
+  The host test checks every block that is freed. Not tried on a board.
+
 ### Docs: one roadmap and one to-do list
 - `ROADMAP.md` and `TODO.md` in the repository root say what works, what is not
   proven yet and what comes next. The README's roadmap list moved there, and
