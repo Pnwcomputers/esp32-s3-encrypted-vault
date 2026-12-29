@@ -15,16 +15,6 @@ New ideas go in as proposals, at the end, marked "proposal" under From.
 
 ## Open
 
-### VAULT-04: The release package states the right firmware version
-
-- **Milestone:** M2
-- **Needs:** nothing
-- **From:** review of Dec 29
-- **Why:** The flashing guide written by `tools/package_firmware.py` always says "CDC status reports 1.1". Firmware 1.2.x reports 1.2. The number is typed by hand in two places (`cdc_protocol.c` and `PROJECT_VER`), and no test runs the packager.
-- **Where:** `tools/package_firmware.py`, a new `tests/test_package_firmware.py`, `tests/run_checks.py`
-- **Done when:** a test packages a made-up build folder, finds the version from `PROJECT_VER` in the guide, checks the `SHA256SUMS`, and fails if `cdc_protocol.c` reports another major or minor version.
-- **Issue:** none yet
-
 ### VAULT-05: The packager makes a full package for the T-Dongle-S3 too
 
 - **Milestone:** M2
@@ -111,3 +101,4 @@ New ideas go in as proposals, at the end, marked "proposal" under From.
 - VAULT-01: The changelog lists pull requests 29 to 36, says that 29, 32 and 34 change the firmware, and that no board test of them is recorded (Dec 29, 2026)
 - VAULT-02: The FAQ, the status pages in `docs/` and CONTRIBUTING.md agree with `docs/RECOVERY_KEY.md`, `docs/T_DONGLE_S3.md` and `.github/SECURITY.md` (Dec 29, 2026)
 - VAULT-03: `docs/PROTOCOL.md` lists every diagnostics field, and `tests/test_usb_diagnostics.py` fails when the page and the firmware differ (Dec 29, 2026)
+- VAULT-04: The release package takes its version from `PROJECT_VER`, and `tests/test_package_firmware.py` checks the guide, the checksums and the version in `cdc_protocol.c` (Dec 29, 2026)

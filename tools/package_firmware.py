@@ -77,7 +77,7 @@ python -m esptool --chip esp32s3 --port COMx --baud 460800 write-flash --flash-m
 No erase-flash step is needed. These images contain no NVS/settings partition.
 After flashing, release BOOT and tap RESET if the board stays in download mode.
 Unlock through the local web portal and explicitly enable/reconnect the USB drive.
-CDC status reports 1.1; the application image version is {version}.
+CDC status reports {version.rsplit(".", 1)[0]}; the application image version is {version}.
 
 ## Existing filesystem geometry
 

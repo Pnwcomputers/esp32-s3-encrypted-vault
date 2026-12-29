@@ -19,7 +19,8 @@ sys.path.insert(0, str(root))
 sys.path.insert(0, str(root/'tests'))
 for name in ('test_snapshot_preflight',
              'test_protocol', 'test_vault_client', 'test_protocol_extended',
-             'test_client_integrity', 'test_usb_diagnostics', 'test_device_kdf_reference'):
+             'test_client_integrity', 'test_usb_diagnostics', 'test_device_kdf_reference',
+             'test_package_firmware'):
     spec = importlib.util.spec_from_file_location(name, root/'tests'/f'{name}.py')
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)

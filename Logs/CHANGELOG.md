@@ -49,6 +49,12 @@ both boards' builds. **No board test of them is recorded.**
 - Pull request 36: the
   [security development roadmap](../docs/ROADMAP_SECURITY_DEVELOPMENT.md).
 
+### Release package: the flashing guide states the right version
+- `FLASHING.md` always said that CDC status reports 1.1. It now takes the number
+  from the firmware version. A new test packages a made-up build, checks the
+  guide and the checksums, and fails if `cdc_protocol.c` reports another major
+  or minor version than `PROJECT_VER`.
+
 ### Docs: the protocol page lists every diagnostics field
 - `docs/PROTOCOL.md` was missing the read-ahead and free-memory fields. A test
   now compares the page with the firmware and names any field that differs. The
