@@ -22,7 +22,7 @@ major/minor, while the application image carries the full semantic version.
 | Command | Request | Successful response after status byte |
 |---|---|---|
 | `01 GET_STATUS` | Empty | unlocked u8, firmware version u16, total MB u32, free MB u32, file count u32 |
-| `02 GET_USB_DIAGNOSTICS` | Empty | ASCII key=value fields: ready, ro, reads, writes, errors, error_lba, error_bytes, error, max_ms, stage, then speed counters: rd_kib, rd_ms, wr_kib, wr_ms, commits, commit_kib, commit_ms, encrypt_ms, journal_ms, apply_ms, last_commit_ms, max_commit_ms, waits, wait_ms, cache_kib, background, cluster, fat_kib, aligned, segments. Parse by key; fields may be added |
+| `02 GET_USB_DIAGNOSTICS` | Empty | ASCII key=value fields: `ready`, `ro`, `reads`, `writes`, `errors`, `error_lba`, `error_bytes`, `error`, `max_ms`, `stage`; speed counters: `rd_kib`, `rd_ms`, `wr_kib`, `wr_ms`, `commits`, `commit_kib`, `commit_ms`, `encrypt_ms`, `journal_ms`, `apply_ms`, `last_commit_ms`, `max_commit_ms`, `waits`, `wait_ms`, `cache_kib`, `background`; volume layout: `cluster`, `fat_kib`, `aligned`, `segments`; read-ahead: `ahead_kib`, `ahead_decrypted`, `ahead_hits`; free memory: `heap_int`, `heap_int_max`, `heap_psram` (see below). Parse by key; fields may be added |
 | `10 LIST_FILES` | Empty | count u32, then records: name length u16, UTF-8 name, size u64, modified time u64, ID[16] |
 | `20 UPLOAD_BEGIN` | name length u16, UTF-8 name, total size u64 | ID[16], chunk size u32 (4096) |
 | `21 UPLOAD_CHUNK` | ID[16], index u32, bytes | acknowledged index u32 |
@@ -40,6 +40,11 @@ storage metadata then. Diagnostics are also allowed while MSC is exported.
 They contain counters and the first failing transfer's location/result, but no
 file contents, names, credentials or keys. Counters reset on device restart;
 the storage failure stage survives drive close. This command does not unlock.
+
+Read-ahead and memory fields: `ahead_kib` is the size of the read-ahead buffer in KiB (0 when
+there is none), `ahead_decrypted` counts the 4 KiB blocks decrypted into it, and `ahead_hits`
+counts the reads of 4 KiB blocks served from it. `heap_int` is free internal RAM in bytes,
+`heap_int_max` the largest free piece of it, and `heap_psram` free PSRAM (0 on a board without it).
 
 Files are limited to 4 GiB minus 1 byte and names to 127 UTF-8 bytes. A chunk is exactly
 4096 bytes except the final chunk. An empty file has one authenticated zero-byte chunk.

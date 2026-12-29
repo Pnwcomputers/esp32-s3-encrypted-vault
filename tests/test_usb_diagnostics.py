@@ -4,6 +4,8 @@ from contextlib import redirect_stderr, redirect_stdout
 from datetime import datetime, timezone
 import io
 import json
+from pathlib import Path
+import re
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -12,6 +14,7 @@ from desktop.protocol import (CMD_GET_STATUS, CMD_GET_USB_DIAGNOSTICS, Frame,
 from tools import usb_diagnostics as diag
 
 
+ROOT = Path(__file__).resolve().parents[1]
 METRICS = b'ready=1 ro=0 reads=8 writes=2 errors=0'
 PAYLOAD = b'\x00' + METRICS
 
@@ -72,13 +75,26 @@ def test_field_order_types_and_redaction():
     assert diag.parse_diagnostics(PAYLOAD + b' stage=map_io')['stage'] == 'map_io'
 
 
+def firmware_field_names():
+    source = (ROOT / 'firmware' / 'main' / 'vault_msc.c').read_text(encoding='utf-8')
+    fmt = source.split('snprintf(out,size,', 1)[1].split('vault_drive_ready(),', 1)[0]
+    return re.findall(r'([a-z][a-z0-9_]*)=%', fmt)
+
+
+def test_protocol_page_lists_every_firmware_field():
+    """docs/PROTOCOL.md names the fields the firmware sends, no more and no fewer."""
+    page = (ROOT / 'docs' / 'PROTOCOL.md').read_text(encoding='utf-8')
+    row = next(line for line in page.splitlines() if line.startswith('| `02 GET_USB_DIAGNOSTICS`'))
+    listed = re.findall(r'`([a-z][a-z0-9_]*)`', row.split('|')[3])
+    names = firmware_field_names()
+    missing, extra = sorted(set(names) - set(listed)), sorted(set(listed) - set(names))
+    assert not missing, f'docs/PROTOCOL.md does not list: {", ".join(missing)}'
+    assert not extra, f'docs/PROTOCOL.md lists fields the firmware does not send: {", ".join(extra)}'
+
+
 def test_every_firmware_field_is_kept_or_deliberately_dropped():
     """The firmware's diagnostics format string and the allowlist stay in step."""
-    import re
-    from pathlib import Path
-    source = (Path(__file__).resolve().parents[1] / 'firmware' / 'main' / 'vault_msc.c').read_text()
-    fmt = source.split('snprintf(out,size,', 1)[1].split('vault_drive_ready(),', 1)[0]
-    names = re.findall(r'([a-z][a-z0-9_]*)=%', fmt)
+    names = firmware_field_names()
     assert 'segments' in names and 'ahead_hits' in names
     known = diag.BOOLEAN_FIELDS | diag.COUNTER_FIELDS | {'stage', 'error'}
     dropped = {'error_lba'}  # a host LBA hints at file layout; never captured

@@ -15,16 +15,6 @@ New ideas go in as proposals, at the end, marked "proposal" under From.
 
 ## Open
 
-### VAULT-03: The protocol page lists every diagnostics field, and a test keeps it that way
-
-- **Milestone:** M1
-- **Needs:** nothing
-- **From:** review of Dec 29
-- **Why:** Command `02 GET_USB_DIAGNOSTICS` sends `ahead_kib`, `ahead_decrypted`, `ahead_hits`, `heap_int`, `heap_int_max` and `heap_psram`. `docs/PROTOCOL.md` lists none of them. A test already compares the firmware with `tools/usb_diagnostics.py`, so the page can be checked the same way.
-- **Where:** `docs/PROTOCOL.md`, `tests/test_usb_diagnostics.py`, `firmware/main/vault_msc.c` (read only)
-- **Done when:** `python tests/run_checks.py --python-only` fails if a field in the firmware's format string is missing from the page, and passes with all of them listed.
-- **Issue:** none yet
-
 ### VAULT-04: The release package states the right firmware version
 
 - **Milestone:** M2
@@ -120,3 +110,4 @@ New ideas go in as proposals, at the end, marked "proposal" under From.
 - VAULT-00: Roadmap and to-do list in one place, a link check that can fail, and a labeler that can start (Dec 29, 2026)
 - VAULT-01: The changelog lists pull requests 29 to 36, says that 29, 32 and 34 change the firmware, and that no board test of them is recorded (Dec 29, 2026)
 - VAULT-02: The FAQ, the status pages in `docs/` and CONTRIBUTING.md agree with `docs/RECOVERY_KEY.md`, `docs/T_DONGLE_S3.md` and `.github/SECURITY.md` (Dec 29, 2026)
+- VAULT-03: `docs/PROTOCOL.md` lists every diagnostics field, and `tests/test_usb_diagnostics.py` fails when the page and the firmware differ (Dec 29, 2026)

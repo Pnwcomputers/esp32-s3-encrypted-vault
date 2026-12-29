@@ -49,6 +49,11 @@ both boards' builds. **No board test of them is recorded.**
 - Pull request 36: the
   [security development roadmap](../docs/ROADMAP_SECURITY_DEVELOPMENT.md).
 
+### Docs: the protocol page lists every diagnostics field
+- `docs/PROTOCOL.md` was missing the read-ahead and free-memory fields. A test
+  now compares the page with the firmware and names any field that differs. The
+  README no longer states a test count, which went out of date.
+
 ### Docs: status pages match the firmware
 - The FAQ and four pages in `docs/` no longer call the recovery key and the
   saved retry limit missing; both shipped in 1.2.0. The boards page says what
