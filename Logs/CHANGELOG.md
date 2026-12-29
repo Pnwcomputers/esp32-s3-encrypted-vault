@@ -13,6 +13,42 @@ Dated sections before 1.0.0 record development history before the first release.
   incomplete request are erased before the memory is used for something else.
   The host test checks every block that is freed. Not tried on a board.
 
+### Firmware: saved state is checked before anything starts (pull requests 29 and 32)
+- **Damaged saved settings stop the start.** Firmware up to 1.2.1 erased the
+  settings memory and carried on when it couldn't be read. The device now
+  leaves it as it is and starts nothing: no screen, Wi-Fi, USB or SD card. The
+  serial log names the error. A blank chip still starts normally.
+- **Unlock attempts are counted first** (pull request 29). The attempt is saved
+  before the PIN or recovery key is checked, and taken back when it was right.
+  If the count can't be saved, unlocking is refused.
+- **The retry record has a version** (pull request 32). A device with an older
+  record keeps its count. An incomplete or unknown record stops the start. See
+  [`docs/RETRY_STATE_VERSIONING.md`](../docs/RETRY_STATE_VERSIONING.md).
+
+### Firmware: transfer buffers are erased after use (pull request 34)
+- USB serial frames, file lists, file chunks and the browser session token are
+  overwritten before their memory is released. See
+  [`docs/COMMUNICATION_BUFFER_HARDENING.md`](../docs/COMMUNICATION_BUFFER_HARDENING.md).
+
+These three pull requests change `firmware/main`. They pass the host tests and
+both boards' builds. **No board test of them is recorded.**
+
+### Security groundwork that doesn't change the vault firmware
+- Pull request 30: a separate lab app that tests signed updates with two
+  firmware slots, built by the new `ota-lab` CI job. See
+  [`docs/OTA_LAB.md`](../docs/OTA_LAB.md).
+- Pull request 31: a candidate design for a key tied to the device, with test
+  vectors. No firmware uses it. See
+  [`docs/DEVICE_KDF_V2_REFERENCE.md`](../docs/DEVICE_KDF_V2_REFERENCE.md).
+- Pull request 33: `tools/verify_vault_snapshot.py` compares an encrypted copy
+  of a card with the original and changes neither. See
+  [`docs/MIGRATION_PREFLIGHT.md`](../docs/MIGRATION_PREFLIGHT.md).
+- Pull request 35: an unused hardware security configuration, with
+  `tools/check_security_config.py` to check it. See
+  [`docs/HARDWARE_SECURITY_CONFIGURATION.md`](../docs/HARDWARE_SECURITY_CONFIGURATION.md).
+- Pull request 36: the
+  [security development roadmap](../docs/ROADMAP_SECURITY_DEVELOPMENT.md).
+
 ### Docs: one roadmap and one to-do list
 - `ROADMAP.md` and `TODO.md` in the repository root say what works, what is not
   proven yet and what comes next. The README's roadmap list moved there, and

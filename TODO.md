@@ -15,16 +15,6 @@ New ideas go in as proposals, at the end, marked "proposal" under From.
 
 ## Open
 
-### VAULT-01: The changelog lists every firmware change since 1.2.1
-
-- **Milestone:** M1
-- **Needs:** nothing
-- **From:** review of Dec 29
-- **Why:** Pull requests 29, 32 and 34 changed `firmware/main` on Dec 15, 2026, after release 1.2.1. The Unreleased section of the changelog mentions none of them, although CONTRIBUTING.md asks for an entry. One change is visible to users: damaged saved settings now stop the device from starting its services instead of being erased.
-- **Where:** `Logs/CHANGELOG.md`
-- **Done when:** Unreleased has an entry for each of pull requests 29 to 36, says which ones change the firmware, and says that no board test of them is recorded.
-- **Issue:** none yet
-
 ### VAULT-02: Status pages agree with the firmware
 
 - **Milestone:** M1
@@ -138,3 +128,4 @@ New ideas go in as proposals, at the end, marked "proposal" under From.
 ## Done
 
 - VAULT-00: Roadmap and to-do list in one place, a link check that can fail, and a labeler that can start (Dec 29, 2026)
+- VAULT-01: The changelog lists pull requests 29 to 36, says that 29, 32 and 34 change the firmware, and that no board test of them is recorded (Dec 29, 2026)
