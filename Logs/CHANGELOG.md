@@ -55,6 +55,12 @@ both boards' builds. **No board test of them is recorded.**
   guide and the checksums, and fails if `cdc_protocol.c` reports another major
   or minor version than `PROJECT_VER`.
 
+### Release package: for the T-Dongle-S3 too
+- `tools/package_firmware.py` needs `--board waveshare-s3-lcd-147` or
+  `--board tdongle-s3`. It refuses a build made for the other board, and the
+  flashing guide and `build-info.json` name the board. The ZIP has its own
+  `.sha256` file. See [`docs/T_DONGLE_S3.md`](../docs/T_DONGLE_S3.md#release-files).
+
 ### Docs: the protocol page lists every diagnostics field
 - `docs/PROTOCOL.md` was missing the read-ahead and free-memory fields. A test
   now compares the page with the firmware and names any field that differs. The

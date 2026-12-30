@@ -15,16 +15,6 @@ New ideas go in as proposals, at the end, marked "proposal" under From.
 
 ## Open
 
-### VAULT-05: The packager makes a full package for the T-Dongle-S3 too
-
-- **Milestone:** M2
-- **Needs:** nothing
-- **From:** README roadmap
-- **Why:** Releases since 1.2.1 carry one merged T-Dongle-S3 image that is attached by hand. The packager accepts only a build with octal PSRAM, which the T-Dongle-S3 doesn't have. Do VAULT-04 first.
-- **Where:** `tools/package_firmware.py`, `tests/test_package_firmware.py`, `docs/T_DONGLE_S3.md`, `README.md`
-- **Done when:** the packager takes a board name, refuses a build made for the other board, writes that board's name into the guide and `build-info.json`, and the test covers both boards and the refusal.
-- **Issue:** none yet
-
 ### VAULT-06: A PIN that is too short gets the right message
 
 - **Milestone:** M1
@@ -102,3 +92,4 @@ New ideas go in as proposals, at the end, marked "proposal" under From.
 - VAULT-02: The FAQ, the status pages in `docs/` and CONTRIBUTING.md agree with `docs/RECOVERY_KEY.md`, `docs/T_DONGLE_S3.md` and `.github/SECURITY.md` (Dec 29, 2026)
 - VAULT-03: `docs/PROTOCOL.md` lists every diagnostics field, and `tests/test_usb_diagnostics.py` fails when the page and the firmware differ (Dec 29, 2026)
 - VAULT-04: The release package takes its version from `PROJECT_VER`, and `tests/test_package_firmware.py` checks the guide, the checksums and the version in `cdc_protocol.c` (Dec 29, 2026)
+- VAULT-05: `tools/package_firmware.py --board` packages either board, names it in the guide and `build-info.json`, and refuses the other board's build (Dec 29, 2026)

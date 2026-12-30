@@ -15,15 +15,23 @@ VERSION = re.search(r'set\(PROJECT_VER "([0-9.]+)"\)',
                     (ROOT / 'firmware' / 'CMakeLists.txt').read_text(encoding='utf-8')).group(1)
 
 
-def make_build(folder, version=VERSION):
+# What each board's build puts in config/sdkconfig.h and in the application.
+WAVESHARE = ('waveshare-s3-lcd-147', 'Waveshare ESP32-S3-LCD-1.47', f'esp32-vault-v{VERSION}',
+             ['CONFIG_VAULT_BOARD_WAVESHARE_S3_LCD_147', 'CONFIG_SPIRAM', 'CONFIG_SPIRAM_MODE_OCT'])
+TDONGLE = ('tdongle-s3', 'LILYGO T-Dongle-S3', f'esp32-vault-tdongle-s3-v{VERSION}',
+           ['CONFIG_VAULT_BOARD_TDONGLE_S3'])
+
+
+def make_build(folder, board, version=VERSION):
     """The files the packager reads, with an ESP-IDF application header."""
+    _, board_name, _, board_config = board
     app = bytearray(4096)
     app[0] = 0xe9
     struct.pack_into('<I', app, 32, 0xabcd5432)
-    for offset, text in ((48, version), (80, 'esp32_vault'), (144, 'v5.5.5')):
+    for offset, text in ((48, version), (80, 'esp32_vault'), (144, 'v5.5.5'), (1024, board_name)):
         app[offset:offset + len(text)] = text.encode()
-    config = ['CONFIG_IDF_TARGET_ESP32S3', 'CONFIG_SPIRAM_MODE_OCT',
-              'CONFIG_ESPTOOLPY_FLASHSIZE_16MB', 'CONFIG_FATFS_USE_FASTSEEK']
+    config = ['CONFIG_IDF_TARGET_ESP32S3', 'CONFIG_ESPTOOLPY_FLASHSIZE_16MB',
+              'CONFIG_FATFS_USE_FASTSEEK', *board_config]
     for name, data in (('esp32_vault.bin', bytes(app)),
                        ('bootloader/bootloader.bin', b'made-up bootloader'),
                        ('partition_table/partition-table.bin', b'made-up partition table'),
@@ -34,49 +42,72 @@ def make_build(folder, version=VERSION):
     return folder
 
 
-def package(build, output, *options):
+def package(build, output, board):
     return subprocess.run([sys.executable, str(ROOT / 'tools' / 'package_firmware.py'), '--build-dir', str(build),
-                           '--output', str(output), '--commit', COMMIT, *options],
+                           '--output', str(output), '--commit', COMMIT, '--board', board[0]],
                           capture_output=True, text=True)
 
 
-def check_sums(folder):
-    """Check SHA256SUMS like `sha256sum -c`; return the names it lists."""
+def check_sums(folder, sums='SHA256SUMS'):
+    """Check a checksum file like `sha256sum -c`; return the names it lists."""
     names = []
-    for line in (folder / 'SHA256SUMS').read_text(encoding='ascii').splitlines():
+    for line in (folder / sums).read_text(encoding='ascii').splitlines():
         digest, name = line.split('  ')
         assert hashlib.sha256((folder / name).read_bytes()).hexdigest() == digest, name
         names.append(name)
     return names
 
 
-def test_package_contents_and_versions():
+def test_package_contents_for_both_boards():
+    for board, other in ((WAVESHARE, TDONGLE), (TDONGLE, WAVESHARE)):
+        _, name, folder, _ = board
+        with tempfile.TemporaryDirectory() as temp:
+            temp = Path(temp)
+            build, out = make_build(temp / 'build', board), temp / 'out'
+            result = package(build, out, board)
+            assert result.returncode == 0, result.stderr
+            guide = (out / 'FLASHING.md').read_text(encoding='utf-8')
+            assert f'# ESP32 Vault v{VERSION}' in guide and f'version is {VERSION}.' in guide
+            assert f'CDC status reports {".".join(VERSION.split(".")[:2])};' in guide
+            assert name in guide and other[1] not in guide
+            info = json.loads((out / 'build-info.json').read_text(encoding='utf-8'))
+            assert info['version'] == VERSION and info['source_commit'] == COMMIT
+            assert info['board'] == name and info['psram'] == ('8 MB octal' if board is WAVESHARE else 'none')
+            archive = out / f'{folder}.zip'
+            payload = {'esp32_vault.bin', 'bootloader.bin', 'partition-table.bin', 'build-info.json', 'FLASHING.md'}
+            assert set(check_sums(out)) == payload | {archive.name}
+            assert check_sums(out, f'{archive.name}.sha256') == [archive.name]
+            # The ZIP carries its own list for its own files.
+            with zipfile.ZipFile(archive) as packed:
+                packed.extractall(temp / 'unpacked')
+            inside = temp / 'unpacked' / folder
+            assert set(check_sums(inside)) == payload
+            assert (inside / 'esp32_vault.bin').read_bytes() == (build / 'esp32_vault.bin').read_bytes()
+
+
+def test_build_for_the_other_board_is_refused():
+    def refused(build, board):
+        result = package(build, build.parent / 'out', board)
+        assert result.returncode != 0 and f'not for the {board[1]}' in result.stderr, result.stderr
+        assert not (build.parent / 'out').exists()
+
+    for board, other in ((WAVESHARE, TDONGLE), (TDONGLE, WAVESHARE)):
+        with tempfile.TemporaryDirectory() as temp:
+            build = make_build(Path(temp) / 'build', other)
+            refused(build, board)
+            # A config file left over from the right board doesn't help.
+            right = make_build(Path(temp) / 'right', board)
+            (build / 'config' / 'sdkconfig.h').write_bytes((right / 'config' / 'sdkconfig.h').read_bytes())
+            refused(build, board)
+    # The T-Dongle-S3 has no PSRAM, so its build must not turn PSRAM on.
     with tempfile.TemporaryDirectory() as temp:
-        temp = Path(temp)
-        build = make_build(temp / 'build')
-        result = package(build, temp / 'out')
-        assert result.returncode == 0, result.stderr
-        out = temp / 'out'
-        guide = (out / 'FLASHING.md').read_text(encoding='utf-8')
-        assert f'# ESP32 Vault v{VERSION}' in guide and f'version is {VERSION}.' in guide
-        assert f'CDC status reports {".".join(VERSION.split(".")[:2])};' in guide
-        info = json.loads((out / 'build-info.json').read_text(encoding='utf-8'))
-        assert info['version'] == VERSION and info['source_commit'] == COMMIT
-        archive = out / f'esp32-vault-v{VERSION}.zip'
-        payload = {'esp32_vault.bin', 'bootloader.bin', 'partition-table.bin', 'build-info.json', 'FLASHING.md'}
-        assert set(check_sums(out)) == payload | {archive.name}
-        # The ZIP carries its own list for its own files.
-        with zipfile.ZipFile(archive) as packed:
-            packed.extractall(temp / 'unpacked')
-        inside = temp / 'unpacked' / f'esp32-vault-v{VERSION}'
-        assert set(check_sums(inside)) == payload
-        assert (inside / 'esp32_vault.bin').read_bytes() == (build / 'esp32_vault.bin').read_bytes()
+        refused(make_build(Path(temp) / 'build', (*TDONGLE[:3], TDONGLE[3] + ['CONFIG_SPIRAM'])), TDONGLE)
 
 
 def test_build_of_another_version_is_refused():
     with tempfile.TemporaryDirectory() as temp:
         temp = Path(temp)
-        result = package(make_build(temp / 'build', version='0.0.1'), temp / 'out')
+        result = package(make_build(temp / 'build', WAVESHARE, version='0.0.1'), temp / 'out', WAVESHARE)
         assert result.returncode != 0 and 'Image version mismatch' in result.stderr
         assert not (temp / 'out').exists()
 

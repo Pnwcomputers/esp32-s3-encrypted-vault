@@ -34,7 +34,7 @@ A green check means something was really checked, and no page describes the firm
 
 Each release has the same full, checked package for the Waveshare board and for the T-Dongle-S3, and the flashing guide inside it states the right version.
 
-- **Status:** not started
+- **Status:** in progress (the packager covers both boards; no release holds both packages yet)
 - **Done when:** `tools/package_firmware.py` packages either board, a test covers both, and a published release holds both packages.
 
 ### M3: Tested on real boards
