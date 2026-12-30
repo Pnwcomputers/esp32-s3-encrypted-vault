@@ -100,7 +100,9 @@ being worked on separately; this entry records the goals.
   reading the card on the phone through a USB card reader, or moving it to a
   replacement board. The data key is wrapped by the PIN and, if one was
   created, by the [recovery key](RECOVERY_KEY.md), so the card plus either one
-  is enough in principle, but no tool reads a vault card off the device yet.
+  is enough. On a computer, `tools/extract_vault_files.py` reads the phone and
+  desktop files from a card (see [RECOVERY_KEY.md](RECOVERY_KEY.md#offline-use));
+  no tool reads the encrypted USB drive off the device yet.
   This ties into the device-bound-key item in [ROADMAP.md](../ROADMAP.md): once
   a device-bound secret is mixed into the PIN's key, a broken board would lock
   the card for good unless a recovery key was set up first. Both need to be

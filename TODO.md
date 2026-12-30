@@ -15,16 +15,6 @@ New ideas go in as proposals, at the end, marked "proposal" under From.
 
 ## Open
 
-### VAULT-08: A desktop tool lists and extracts phone files from a removed card
-
-- **Milestone:** M5
-- **Needs:** nothing
-- **From:** docs/ROADMAP_SECURITY_DEVELOPMENT.md, section 4
-- **Why:** If the board breaks, only another board with this firmware can read the card. No tool on a computer can, even with the right PIN. This first part covers the phone and desktop file area only. The USB drive volume and its journal are a later item.
-- **Where:** a new file in `tools/`, `tests/`, formats in `firmware/main/vault_storage.h` and `docs/RECOVERY_KEY.md`
-- **Done when:** a host test writes files with the real `vault_storage.c`, the tool extracts them with the PIN and with the recovery key, and the hashes match. A wrong PIN, a changed byte and a cut-off file are refused. The tool never writes to the card and asks for the PIN instead of taking it on the command line.
-- **Issue:** none yet
-
 ### VAULT-09: Large copies are measured on both boards
 
 - **Milestone:** M3
@@ -75,3 +65,4 @@ New ideas go in as proposals, at the end, marked "proposal" under From.
 - VAULT-05: `tools/package_firmware.py --board` packages either board, names it in the guide and `build-info.json`, and refuses the other board's build (Dec 29, 2026)
 - VAULT-06: Changing the PIN to a length that isn't allowed answers with the 6 to 63 bytes message, and the old PIN keeps working (Dec 29, 2026)
 - VAULT-07: The `android` check compiles the whole app with JDK 17, Gradle 8.13 and SDK Platform 36.1 on changes under `android/`; it is not a phone test (Dec 29, 2026)
+- VAULT-08: `tools/extract_vault_files.py` lists and extracts phone and desktop files from a card with the PIN or the recovery key, proven by a round trip with `vault_storage.c`; the USB drive is not covered (Dec 29, 2026)

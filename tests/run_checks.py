@@ -20,7 +20,7 @@ sys.path.insert(0, str(root/'tests'))
 for name in ('test_snapshot_preflight',
              'test_protocol', 'test_vault_client', 'test_protocol_extended',
              'test_client_integrity', 'test_usb_diagnostics', 'test_device_kdf_reference',
-             'test_package_firmware'):
+             'test_package_firmware', 'test_extract_vault_files'):
     spec = importlib.util.spec_from_file_location(name, root/'tests'/f'{name}.py')
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -95,6 +95,27 @@ with tempfile.TemporaryDirectory() as temp:
                              capture_output=True, text=True).stdout.strip()
         assert out == dek.hex()
     print('Recovery key format matches the Python reference in both directions', flush=True)
+    # Offline reader: files written by vault_storage.c, read by the desktop tool.
+    card = Path(temp)/'card'
+    card.mkdir()
+    files_target = Path(temp)/'extract-files'
+    subprocess.run(['gcc', '-std=gnu11', '-g', '-fsanitize=address,undefined',
+        '-Werror=implicit-function-declaration', '-I'+str(host/'crypto_mock'),
+        '-I'+str(host/'include'), '-I'+str(main), '-DVAULT_MOUNT_POINT="'+str(card)+'"',
+        str(host/'test_extract_files.c'), str(host/'support.c'), str(main/'vault_storage.c'),
+        str(main/'vault_recovery.c'), str(main/'vault_config.c'), str(main/'vault_runtime.c'),
+        str(main/'vault_drive.c'), str(main/'vault_msc.c'), '-DVAULT_DRIVE_MAX_SECTORS=262144',
+        '-Wno-deprecated-declarations', '-lcrypto', '-o', str(files_target)], check=True)
+    try:
+        import cryptography  # noqa: F401
+    except ImportError:
+        print('cryptography unavailable: offline file extraction check skipped.')
+    else:
+        import test_extract_vault_files
+        work = Path(temp)/'extract'
+        work.mkdir()
+        test_extract_vault_files.round_trip(files_target, card, work)
+        print('Offline file extraction checks passed (PIN, recovery key, wrong keys, changed and cut-off files, card unchanged)', flush=True)
     # Post-quantum Bluetooth unlock (VPQ1): firmware vault_pq.c + vendored
     # mlkem-native, checked against RFC 5869 and pyca/cryptography (OpenSSL's
     # independent ML-KEM-768) in both directions.

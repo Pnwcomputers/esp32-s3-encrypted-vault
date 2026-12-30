@@ -8,6 +8,14 @@ Dated sections before 1.0.0 record development history before the first release.
 
 ## [Unreleased]
 
+### Added: read phone and desktop files from a card without the board
+- `tools/extract_vault_files.py` lists and extracts the files stored through the
+  web page or the desktop client, with the PIN or the recovery key. It only
+  reads the card, asks for the PIN instead of taking it on the command line, and
+  refuses changed or cut-off files. It doesn't read the encrypted USB drive.
+  Tested on cards written by `vault_storage.c` in the host tests, not on a card
+  from a real board. See [`docs/RECOVERY_KEY.md`](../docs/RECOVERY_KEY.md#offline-use).
+
 ### Firmware: a PIN of the wrong length gets the right message
 - Changing the PIN to fewer than 6 or more than 63 bytes said "New PIN cannot
   be empty". It now names the allowed length, as first setup does.

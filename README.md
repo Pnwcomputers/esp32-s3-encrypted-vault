@@ -312,6 +312,7 @@ esp32-s3-encrypted-vault/
 ├── desktop/                       # Python CLI + GUI + protocol
 ├── tests/                         # Python + native (ASan/UBSan) regressions
 ├── tools/build_wsl.sh             # Reproducible isolated target build (--board tdongle-s3)
+├── tools/extract_vault_files.py   # Read phone/desktop files from a removed card with the PIN or recovery key
 ├── tools/package_firmware.py      # GitHub release packager, for either board
 ├── tools/usb_diagnostics.py       # Read or capture USB drive diagnostics (JSON Lines)
 ├── tools/verify_sd_encryption.py  # Check a removed card holds only ciphertext
