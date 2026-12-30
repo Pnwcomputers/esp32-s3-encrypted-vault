@@ -542,7 +542,7 @@ static esp_err_t api_change_pin_handler(httpd_req_t *req) {
      * on success, so plaintext PIN bytes do not linger on the task stack. */
     esp_err_t resp;
     if (strlen(new_pin) < 6 || strlen(new_pin) > 63) {
-        resp = httpd_resp_send(req, "{\"success\":false,\"error\":\"New PIN cannot be empty\"}", HTTPD_RESP_USE_STRLEN);
+        resp = httpd_resp_send(req, "{\"success\":false,\"error\":\"New credential must contain 6–63 UTF-8 bytes\"}", HTTPD_RESP_USE_STRLEN);
     } else if (!check_credential(old_pin)) {
         resp = json_error(req, "403 Forbidden", "Credential rejected or retry delay active");
     } else if (vault_storage_change_pin(old_pin, new_pin) == ESP_OK) {

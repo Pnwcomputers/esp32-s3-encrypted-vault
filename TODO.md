@@ -15,16 +15,6 @@ New ideas go in as proposals, at the end, marked "proposal" under From.
 
 ## Open
 
-### VAULT-06: A PIN that is too short gets the right message
-
-- **Milestone:** M1
-- **Needs:** nothing
-- **From:** review of Dec 29
-- **Why:** Changing the PIN to 1 to 5 characters, or to more than 63, answers "New PIN cannot be empty" (`api_change_pin_handler` in `vault_web.c`). First setup already says 6 to 63 bytes.
-- **Where:** `firmware/main/vault_web.c`, `tests/host/test_web_storage.c`
-- **Done when:** the host test sends a 5-character new PIN, gets the 6 to 63 bytes message, and confirms the old PIN still works.
-- **Issue:** none yet
-
 ### VAULT-07: CI builds the Android app
 
 - **Milestone:** M1
@@ -93,3 +83,4 @@ New ideas go in as proposals, at the end, marked "proposal" under From.
 - VAULT-03: `docs/PROTOCOL.md` lists every diagnostics field, and `tests/test_usb_diagnostics.py` fails when the page and the firmware differ (Dec 29, 2026)
 - VAULT-04: The release package takes its version from `PROJECT_VER`, and `tests/test_package_firmware.py` checks the guide, the checksums and the version in `cdc_protocol.c` (Dec 29, 2026)
 - VAULT-05: `tools/package_firmware.py --board` packages either board, names it in the guide and `build-info.json`, and refuses the other board's build (Dec 29, 2026)
+- VAULT-06: Changing the PIN to a length that isn't allowed answers with the 6 to 63 bytes message, and the old PIN keeps working (Dec 29, 2026)

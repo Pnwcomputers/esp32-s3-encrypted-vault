@@ -66,6 +66,12 @@ int main(void) {
  expect_cleared("marker-1","/api/change_pin","{\"new_pin\":\"marker-1\"}",token,api_change_pin_handler);assert(strstr(r.status,"403"));
  expect_cleared("marker-1","/api/unlock","{\"note\":\"marker-1\",\"pin\":",NULL,api_unlock_handler);assert(strstr(r.response,"Missing PIN"));
  expect_cleared("marker-1","/api/recovery/unlock","{\"recovery_key\":\"marker-1\",\"new_pin\":\"marker-1\"}",NULL,api_recovery_unlock);assert(strstr(r.status,"409"));
+ // A new PIN of the wrong length gets the length message; nothing is counted or changed.
+ { char change[160];const char *bad[]={"12345","","0123456789012345678901234567890123456789012345678901234567890123"};
+   for(int i=0;i<3;i++){snprintf(change,sizeof(change),"{\"old_pin\":\"123456\",\"new_pin\":\"%s\"}",bad[i]);
+    call("/api/change_pin",HTTP_POST,change,token,api_change_pin_handler);
+    assert(strstr(r.response,"\"success\":false")&&strstr(r.response,"New credential must contain 6–63 UTF-8 bytes"));
+    assert(vault_runtime_auth_allowed()&&vault_storage_verify_pin("123456")==ESP_OK);} }
  // Untrusted chunk lengths must fail before allocating/writing the fixed plaintext buffer.
  char hex[33], path[256];hex_encode(rec.file_id,16,hex);snprintf(path,sizeof(path),"%s/%s.bin",VAULT_FILES_DIR,hex);
  FILE *tamper=fopen(path,"r+b");assert(tamper);fseek(tamper,sizeof(vault_container_header_t)+4,SEEK_SET);uint32_t hostile=8192;fwrite(&hostile,1,4,tamper);fclose(tamper);
