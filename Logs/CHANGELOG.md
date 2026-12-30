@@ -20,6 +20,10 @@ Dated sections before 1.0.0 record development history before the first release.
 - Changing the PIN to fewer than 6 or more than 63 bytes said "New PIN cannot
   be empty". It now names the allowed length, as first setup does.
 
+### Firmware: requests with deeply nested JSON are refused
+- The web server's requests are flat, so JSON with more than 8 levels is refused
+  before it is parsed. Checked in the host tests, not on a board.
+
 ### Firmware: request data is cleared from memory after use
 - The web server's JSON memory, the copy of the file list and a refused or
   incomplete request are erased before the memory is used for something else.

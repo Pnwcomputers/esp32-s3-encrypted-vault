@@ -72,6 +72,11 @@ int main(void) {
     call("/api/change_pin",HTTP_POST,change,token,api_change_pin_handler);
     assert(strstr(r.response,"\"success\":false")&&strstr(r.response,"New credential must contain 6–63 UTF-8 bytes"));
     assert(vault_runtime_auth_allowed()&&vault_storage_verify_pin("123456")==ESP_OK);} }
+ // Requests are flat. Deeper JSON is refused before it is parsed; brackets inside text don't count.
+ { char deep[400]="{\"pin\":\"123456\",\"a\":";size_t at=strlen(deep);memset(deep+at,'[',100);memset(deep+at+100,']',100);strcpy(deep+at+200,"}");
+   cJSON *plain=cJSON_Parse(deep);assert(plain);cJSON_Delete(plain);assert(!parse_json(deep));
+   call("/api/unlock",HTTP_POST,deep,NULL,api_unlock_handler);assert(strstr(r.response,"Missing PIN")); }
+ { cJSON *ok=parse_json("{\"a\":[[[[[[[1]]]]]]],\"b\":\"[[[[[[[[[[ \\\" {{{{\"}");assert(ok);cJSON_Delete(ok);assert(!parse_json("[[[[[[[[[1]]]]]]]]]")); }
  // Untrusted chunk lengths must fail before allocating/writing the fixed plaintext buffer.
  char hex[33], path[256];hex_encode(rec.file_id,16,hex);snprintf(path,sizeof(path),"%s/%s.bin",VAULT_FILES_DIR,hex);
  FILE *tamper=fopen(path,"r+b");assert(tamper);fseek(tamper,sizeof(vault_container_header_t)+4,SEEK_SET);uint32_t hostile=8192;fwrite(&hostile,1,4,tamper);fclose(tamper);

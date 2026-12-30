@@ -55,8 +55,25 @@ static void json_erase_free(void *ptr) {
     free(block);
 }
 
+/* Requests here are flat objects. cJSON parses each level inside the last one, so
+ * the depth is checked first, before any of the text is parsed. */
+#define JSON_MAX_DEPTH 8
+static cJSON *parse_json(const char *json) {
+    int depth = 0;
+    bool in_string = false;
+    for (const char *p = json; *p; p++) {
+        if (in_string) {
+            if (*p == '\\' && p[1]) p++;
+            else if (*p == '"') in_string = false;
+        } else if (*p == '"') in_string = true;
+        else if (*p == '{' || *p == '[') { if (++depth > JSON_MAX_DEPTH) return NULL; }
+        else if (*p == '}' || *p == ']') depth--;
+    }
+    return cJSON_Parse(json);
+}
+
 static bool extract_json_str(const char *json, const char *key, char *out, size_t max_len) {
-    cJSON *root = cJSON_Parse(json);
+    cJSON *root = parse_json(json);
     const cJSON *v = cJSON_GetObjectItemCaseSensitive(root, key);
     bool ok = cJSON_IsString(v) && strlen(v->valuestring) < max_len;
     if (ok) strcpy(out, v->valuestring);
@@ -271,7 +288,7 @@ static esp_err_t api_usb_connect(httpd_req_t *req) {
     if(req->content_len) {
         char body[64];
         if(!receive_body(req,body,sizeof(body))) return json_error(req,"400 Bad Request","Invalid request body");
-        cJSON *o=cJSON_Parse(body);
+        cJSON *o=parse_json(body);
         cJSON *v=cJSON_IsObject(o)?cJSON_GetObjectItemCaseSensitive(o,"read_only"):NULL;
         bool valid=cJSON_IsObject(o) && (!v || cJSON_IsBool(v));
         if(valid && v) read_only=cJSON_IsTrue(v);
@@ -678,7 +695,7 @@ static esp_err_t api_settings_get(httpd_req_t *req) {
 static esp_err_t api_settings_post(httpd_req_t *req) {
     char body[768];
     if (!receive_body(req, body, sizeof(body))) return json_error(req, "400 Bad Request", "Invalid settings body");
-    cJSON *o = cJSON_Parse(body);
+    cJSON *o = parse_json(body);
     vault_secure_zero(body, sizeof(body));
     if (!cJSON_IsObject(o)) { cJSON_Delete(o); return json_error(req, "400 Bad Request", "Invalid JSON"); }
     cJSON *credential = cJSON_GetObjectItemCaseSensitive(o, "current_pin");
