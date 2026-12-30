@@ -1,0 +1,39 @@
+name: Android app
+# Compiles the whole app. It installs nothing and is not a phone test.
+# This check is not one of the required checks (build, test and lint), so it
+# may be skipped when a pull request doesn't touch the app.
+on:
+  push:
+    branches: [main, develop]
+    paths:
+      - 'android/**'
+      - '.github/workflows/android.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'android/**'
+      - '.github/workflows/android.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    name: android
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      # The versions android/README.md names. The runner image already holds
+      # SDK Platform 36.1.
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          gradle-version: '8.13'
+          cache-disabled: true
+      - name: Compile and package the debug app
+        working-directory: android
+        run: gradle --no-daemon --stacktrace :app:assembleDebug

@@ -81,6 +81,12 @@ both boards' builds. **No board test of them is recorded.**
   proven yet and what comes next. The README's roadmap list moved there, and
   the older planning pages in `docs/` point to them. `lint` checks their layout.
 
+### CI: the whole Android app is compiled
+- A new `android` check runs `gradle :app:assembleDebug` with JDK 17, Gradle
+  8.13 and SDK Platform 36.1 when a change touches `android/`. Until now only
+  `PqUnlock.java` was compiled. The check is not required for merging and is
+  not a phone test.
+
 ### CI: link check and issue labels do their job
 - The link check stopped at one wrongly encoded character in
   `docs/VALIDATION.md` and still passed. The character is fixed, and the check
