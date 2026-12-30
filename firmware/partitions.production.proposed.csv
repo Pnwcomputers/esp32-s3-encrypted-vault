@@ -1,4 +1,5 @@
-# INACTIVE DESIGN ONLY. Not selected by sdkconfig or CI.
+# INACTIVE DESIGN ONLY. The normal build and the releases don't use it.
+# sdkconfig.defaults.two_slot selects it for a CI build that is never published.
 # Assumes partition table offset 0x10000; validate using ESP-IDF 5.5.5.
 # Name, Type, SubType, Offset, Size, Flags
 nvs,data,nvs,0x11000,0x6000,

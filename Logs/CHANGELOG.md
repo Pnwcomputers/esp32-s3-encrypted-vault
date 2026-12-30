@@ -89,6 +89,13 @@ both boards' builds. **No board test of them is recorded.**
   proven yet and what comes next. The README's roadmap list moved there, and
   the older planning pages in `docs/` point to them. `lint` checks their layout.
 
+### CI: the vault also builds with two firmware slots
+- A new `two-slot` check builds both boards with
+  `firmware/sdkconfig.defaults.two_slot`, the layout planned for updates that can
+  go back. It checks that each application fits its slot and that the normal
+  builds keep the released partition table and addresses. The images aren't
+  published, and the normal release doesn't change. There is no update code yet.
+
 ### CI: the whole Android app is compiled
 - A new `android` check runs `gradle :app:assembleDebug` with JDK 17, Gradle
   8.13 and SDK Platform 36.1 when a change touches `android/`. Until now only

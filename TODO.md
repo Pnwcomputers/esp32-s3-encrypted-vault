@@ -35,16 +35,6 @@ New ideas go in as proposals, at the end, marked "proposal" under From.
 - **Done when:** steps 3 to 10 each have a dated result for the exact firmware commit, using a test card with nothing important on it.
 - **Issue:** none yet
 
-### VAULT-11: The vault builds in a two-slot layout next to the normal build
-
-- **Milestone:** M4
-- **Needs:** nothing
-- **From:** docs/ROADMAP_SECURITY_DEVELOPMENT.md, section 1
-- **Why:** Updates with a way back need two firmware slots. Only the lab app uses that layout today. The normal release, its flash addresses and its defaults must stay the same.
-- **Where:** a new sdkconfig overlay in `firmware/`, `firmware/partitions.production.proposed.csv`, `.github/workflows/ci.yml`
-- **Done when:** CI builds both boards in the two-slot layout, checks that each app fits its slot, doesn't publish those images, and shows that the normal builds still use the same partition table and addresses.
-- **Issue:** none yet
-
 ### VAULT-12: Who signs updates, and what a signed update contains, is decided
 
 - **Milestone:** M4
@@ -66,3 +56,4 @@ New ideas go in as proposals, at the end, marked "proposal" under From.
 - VAULT-06: Changing the PIN to a length that isn't allowed answers with the 6 to 63 bytes message, and the old PIN keeps working (Dec 29, 2026)
 - VAULT-07: The `android` check compiles the whole app with JDK 17, Gradle 8.13 and SDK Platform 36.1 on changes under `android/`; it is not a phone test (Dec 29, 2026)
 - VAULT-08: `tools/extract_vault_files.py` lists and extracts phone and desktop files from a card with the PIN or the recovery key, proven by a round trip with `vault_storage.c`; the USB drive is not covered (Dec 29, 2026)
+- VAULT-11: The `two-slot` CI job builds both boards in the two-slot layout, checks that each app fits its slot, publishes nothing, and checks that the normal builds keep their partition table and addresses (Dec 29, 2026)

@@ -62,7 +62,7 @@ def main():
             or not settings.issuperset(board['required']) or board['absent'] in settings):
         parser.error(f'this build is not for the {board["name"]} (--board {args.board})')
     for required in ('CONFIG_IDF_TARGET_ESP32S3 1', 'CONFIG_ESPTOOLPY_FLASHSIZE_16MB 1',
-                     'CONFIG_FATFS_USE_FASTSEEK 1'):
+                     'CONFIG_FATFS_USE_FASTSEEK 1', 'CONFIG_PARTITION_TABLE_OFFSET 0x8000'):
         assert required in settings, f'Missing build configuration: {required}'
     args.output.mkdir(parents=True, exist_ok=False)
     for name, source in {

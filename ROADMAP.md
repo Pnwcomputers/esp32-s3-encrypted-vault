@@ -48,7 +48,7 @@ The open steps of the [hardware checklist](docs/HARDWARE_VALIDATION.md) have dat
 
 The vault can take a signed update into a second slot and go back to the old version if the new one fails. The full plan is section 1 of the [security development roadmap](docs/ROADMAP_SECURITY_DEVELOPMENT.md).
 
-- **Status:** in progress (a separate lab exists; the vault itself has no update path)
+- **Status:** in progress (a separate lab exists and CI builds the vault with two slots; the vault itself has no update path)
 - **Done when:** a disposable board installs a signed update, refuses a changed one and rolls back, with the results recorded in rows B03 to B05 of the acceptance matrix.
 
 ### M5: Get your files back without the board

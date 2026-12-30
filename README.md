@@ -307,11 +307,13 @@ esp32-s3-encrypted-vault/
 │   ├── partitions.csv             # Custom 16 MB partition table
 │   ├── sdkconfig.defaults         # Pinned build config (incl. PSRAM)
 │   ├── sdkconfig.defaults.tdongle_s3  # T-Dongle-S3 overlay (no PSRAM)
+│   ├── sdkconfig.defaults.two_slot    # Two firmware slots; built in CI, never released
 │   └── dependencies.lock          # Resolved component versions
 ├── android/                       # Android Bluetooth unlock app
 ├── desktop/                       # Python CLI + GUI + protocol
 ├── tests/                         # Python + native (ASan/UBSan) regressions
 ├── tools/build_wsl.sh             # Reproducible isolated target build (--board tdongle-s3)
+├── tools/check_flash_layout.py    # Check a build's partition table, addresses and app size
 ├── tools/extract_vault_files.py   # Read phone/desktop files from a removed card with the PIN or recovery key
 ├── tools/package_firmware.py      # GitHub release packager, for either board
 ├── tools/usb_diagnostics.py       # Read or capture USB drive diagnostics (JSON Lines)

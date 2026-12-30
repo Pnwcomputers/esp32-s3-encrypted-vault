@@ -22,7 +22,7 @@ TDONGLE = ('tdongle-s3', 'LILYGO T-Dongle-S3', f'esp32-vault-tdongle-s3-v{VERSIO
            ['CONFIG_VAULT_BOARD_TDONGLE_S3'])
 
 
-def make_build(folder, board, version=VERSION):
+def make_build(folder, board, version=VERSION, table='0x8000'):
     """The files the packager reads, with an ESP-IDF application header."""
     _, board_name, _, board_config = board
     app = bytearray(4096)
@@ -35,7 +35,8 @@ def make_build(folder, board, version=VERSION):
     for name, data in (('esp32_vault.bin', bytes(app)),
                        ('bootloader/bootloader.bin', b'made-up bootloader'),
                        ('partition_table/partition-table.bin', b'made-up partition table'),
-                       ('config/sdkconfig.h', ''.join(f'#define {key} 1\n' for key in config).encode())):
+                       ('config/sdkconfig.h', (''.join(f'#define {key} 1\n' for key in config)
+                                               + f'#define CONFIG_PARTITION_TABLE_OFFSET {table}\n').encode())):
         path = folder / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(data)
@@ -109,6 +110,15 @@ def test_build_of_another_version_is_refused():
         temp = Path(temp)
         result = package(make_build(temp / 'build', WAVESHARE, version='0.0.1'), temp / 'out', WAVESHARE)
         assert result.returncode != 0 and 'Image version mismatch' in result.stderr
+        assert not (temp / 'out').exists()
+
+
+def test_a_two_slot_build_is_refused():
+    """Its images belong at other addresses than the flashing guide names."""
+    with tempfile.TemporaryDirectory() as temp:
+        temp = Path(temp)
+        result = package(make_build(temp / 'build', TDONGLE, table='0x10000'), temp / 'out', TDONGLE)
+        assert result.returncode != 0 and 'PARTITION_TABLE_OFFSET 0x8000' in result.stderr
         assert not (temp / 'out').exists()
 
 
