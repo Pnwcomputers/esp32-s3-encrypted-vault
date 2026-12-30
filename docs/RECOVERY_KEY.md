@@ -64,7 +64,24 @@ PBKDF2 adds little for a 128-bit random secret, but reuses the firmware's existi
 python3 tests/recovery_reference.py unwrap /path/to/card/vault/recovery.key XXXXX-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX
 ```
 
-Decrypting the drive and file containers with that key on a computer is not implemented yet; it is part of the Android manager and offline-recovery plan in [ROADMAP_BOARDS_AND_ANDROID.md](ROADMAP_BOARDS_AND_ANDROID.md).
+### Read phone and desktop files without the board
+
+`tools/extract_vault_files.py` reads the files that were stored through the web page or the desktop client, straight from the card. It works with the PIN or passphrase, or with the recovery key:
+
+```sh
+python -m pip install cryptography
+python tools/extract_vault_files.py list /path/to/card
+python tools/extract_vault_files.py extract /path/to/card --output recovered
+python tools/extract_vault_files.py extract /path/to/card --output recovered --recovery-key
+```
+
+- It asks for the PIN or recovery key and doesn't show what you type. Neither can be given on the command line.
+- It only reads the card. Mount the card read-only if you can, so the computer doesn't write to it either.
+- Each file is checked with the same tags as on the device. A changed, damaged or cut-off file is refused, the other files are still extracted, and the tool ends with an error code.
+- It refuses an output folder on the card or one that already holds files. The extracted files are **not encrypted**.
+- It **doesn't read the encrypted USB drive** (**ESP32 VAULT**), only the phone and desktop file area. That is part of the offline-recovery plan in [ROADMAP_BOARDS_AND_ANDROID.md](ROADMAP_BOARDS_AND_ANDROID.md).
+
+A host test writes cards with the firmware's own storage code and compares the extracted files with the originals. No card written by a real board has been read with it yet.
 
 ## Limits
 

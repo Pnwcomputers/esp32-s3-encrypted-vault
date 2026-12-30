@@ -7,6 +7,7 @@
 - Persistent SoftAP reachability during lock/unlock and saved Wi-Fi reconnection.
 - Idle lock, interrupted transfers and metadata backup recovery on copied test data.
 - Firmware stack watermarks and available heap with Wi-Fi, LCD and USB active.
-- Security claims against THREAT_MODEL.md; no offline-guess resistance or recovery key is implemented.
+- Security claims against [THREAT_MODEL.md](THREAT_MODEL.md). A copied card can still be guessed offline: no secret held in the chip is mixed into the key.
+- An optional [recovery key](RECOVERY_KEY.md) exists since 1.2.0, and failed unlock attempts are counted across restarts. Check both on the physical board.
 
 No physical navigation buttons or touch controls are required. Do not add guessed button GPIO assignments.

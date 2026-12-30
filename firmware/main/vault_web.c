@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
+#include <stddef.h>
 #include "esp_log.h"
 #include "esp_http_server.h"
 #include "vault_storage.h"
@@ -36,8 +37,43 @@ static void hex_encode(const uint8_t *in, size_t in_len, char *out) {
     out[in_len * 2] = '\0';
 }
 
+/* cJSON allocator that erases each block before freeing it. Requests and replies
+ * hold credentials and file names, and cJSON also frees blocks on its own: when
+ * parsing fails and when a print buffer grows. The size is kept in front of the
+ * block. Release text from cJSON_Print* with cJSON_free(), not free(). */
+typedef union { size_t size; max_align_t align; } json_block_t;
+static void *json_alloc(size_t size) {
+    json_block_t *block = size <= SIZE_MAX - sizeof(*block) ? malloc(sizeof(*block) + size) : NULL;
+    if (!block) return NULL;
+    block->size = size;
+    return block + 1;
+}
+static void json_erase_free(void *ptr) {
+    if (!ptr) return;
+    json_block_t *block = (json_block_t *)ptr - 1;
+    vault_secure_zero(ptr, block->size);
+    free(block);
+}
+
+/* Requests here are flat objects. cJSON parses each level inside the last one, so
+ * the depth is checked first, before any of the text is parsed. */
+#define JSON_MAX_DEPTH 8
+static cJSON *parse_json(const char *json) {
+    int depth = 0;
+    bool in_string = false;
+    for (const char *p = json; *p; p++) {
+        if (in_string) {
+            if (*p == '\\' && p[1]) p++;
+            else if (*p == '"') in_string = false;
+        } else if (*p == '"') in_string = true;
+        else if (*p == '{' || *p == '[') { if (++depth > JSON_MAX_DEPTH) return NULL; }
+        else if (*p == '}' || *p == ']') depth--;
+    }
+    return cJSON_Parse(json);
+}
+
 static bool extract_json_str(const char *json, const char *key, char *out, size_t max_len) {
-    cJSON *root = cJSON_Parse(json);
+    cJSON *root = parse_json(json);
     const cJSON *v = cJSON_GetObjectItemCaseSensitive(root, key);
     bool ok = cJSON_IsString(v) && strlen(v->valuestring) < max_len;
     if (ok) strcpy(out, v->valuestring);
@@ -49,7 +85,7 @@ static bool receive_body(httpd_req_t *req, char *buf, size_t capacity) {
     size_t used = 0;
     while (used < req->content_len) {
         int n = httpd_req_recv(req, buf + used, req->content_len - used);
-        if (n <= 0) return false;
+        if (n <= 0) { vault_secure_zero(buf, used); return false; }
         used += n;
     }
     buf[used] = 0;
@@ -68,7 +104,7 @@ static esp_err_t send_json(httpd_req_t *req, cJSON *root) {
     if (!body) return json_error(req, "500 Internal Server Error", "Out of memory");
     httpd_resp_set_type(req, "application/json");
     esp_err_t err = httpd_resp_send(req, body, HTTPD_RESP_USE_STRLEN);
-    free(body);
+    cJSON_free(body);
     return err;
 }
 static char s_token[65];
@@ -252,7 +288,7 @@ static esp_err_t api_usb_connect(httpd_req_t *req) {
     if(req->content_len) {
         char body[64];
         if(!receive_body(req,body,sizeof(body))) return json_error(req,"400 Bad Request","Invalid request body");
-        cJSON *o=cJSON_Parse(body);
+        cJSON *o=parse_json(body);
         cJSON *v=cJSON_IsObject(o)?cJSON_GetObjectItemCaseSensitive(o,"read_only"):NULL;
         bool valid=cJSON_IsObject(o) && (!v || cJSON_IsBool(v));
         if(valid && v) read_only=cJSON_IsTrue(v);
@@ -280,7 +316,8 @@ static esp_err_t api_files_handler(httpd_req_t *req) {
     httpd_resp_send_chunk(req, "{\"files\":[", HTTPD_RESP_USE_STRLEN);
 
     if (count > 0) {
-        vault_file_record_t *records = malloc(count * sizeof(vault_file_record_t));
+        const size_t records_size = count * sizeof(vault_file_record_t);
+        vault_file_record_t *records = malloc(records_size);
         if (records) {
             vault_storage_list_files(records, count, &count);
             for (size_t i = 0; i < count; i++) {
@@ -294,11 +331,12 @@ static esp_err_t api_files_handler(httpd_req_t *req) {
                 cJSON_AddNumberToObject(item, "modified", (double)records[i].modified_time);
                 char *text = cJSON_PrintUnformatted(item);
                 cJSON_Delete(item);
-                if (!text) { free(records); return ESP_FAIL; }
+                if (!text) { vault_secure_zero(records, records_size); free(records); return ESP_FAIL; }
                 if (i) httpd_resp_send_chunk(req, ",", 1);
                 httpd_resp_send_chunk(req, text, HTTPD_RESP_USE_STRLEN);
-                free(text);
+                cJSON_free(text);
             }
+            vault_secure_zero(records, records_size);
             free(records);
         }
     }
@@ -521,7 +559,7 @@ static esp_err_t api_change_pin_handler(httpd_req_t *req) {
      * on success, so plaintext PIN bytes do not linger on the task stack. */
     esp_err_t resp;
     if (strlen(new_pin) < 6 || strlen(new_pin) > 63) {
-        resp = httpd_resp_send(req, "{\"success\":false,\"error\":\"New PIN cannot be empty\"}", HTTPD_RESP_USE_STRLEN);
+        resp = httpd_resp_send(req, "{\"success\":false,\"error\":\"New credential must contain 6–63 UTF-8 bytes\"}", HTTPD_RESP_USE_STRLEN);
     } else if (!check_credential(old_pin)) {
         resp = json_error(req, "403 Forbidden", "Credential rejected or retry delay active");
     } else if (vault_storage_change_pin(old_pin, new_pin) == ESP_OK) {
@@ -657,7 +695,7 @@ static esp_err_t api_settings_get(httpd_req_t *req) {
 static esp_err_t api_settings_post(httpd_req_t *req) {
     char body[768];
     if (!receive_body(req, body, sizeof(body))) return json_error(req, "400 Bad Request", "Invalid settings body");
-    cJSON *o = cJSON_Parse(body);
+    cJSON *o = parse_json(body);
     vault_secure_zero(body, sizeof(body));
     if (!cJSON_IsObject(o)) { cJSON_Delete(o); return json_error(req, "400 Bad Request", "Invalid JSON"); }
     cJSON *credential = cJSON_GetObjectItemCaseSensitive(o, "current_pin");
@@ -665,7 +703,7 @@ static esp_err_t api_settings_post(httpd_req_t *req) {
         cJSON_Delete(o); return json_error(req, "403 Forbidden", "Credential rejected or retry delay active");
     }
     /* The credential is verified; scrub its plaintext copy inside the parsed JSON
-     * now rather than leaving it for cJSON_Delete (which frees without zeroing). */
+     * now rather than keeping it until cJSON_Delete. */
     vault_secure_zero(credential->valuestring, strlen(credential->valuestring));
     vault_config_t cfg; vault_config_get(&cfg);
     bool valid = true;
@@ -701,7 +739,10 @@ static esp_err_t api_settings_post(httpd_req_t *req) {
         vault_secure_zero(&cfg, sizeof(cfg));
         return json_error(req, "400 Bad Request", "That is the old shared factory Wi-Fi password; choose another");
     }
-    if (!valid || vault_config_validate(&cfg) != ESP_OK) return json_error(req, "400 Bad Request", "Invalid settings values");
+    if (!valid || vault_config_validate(&cfg) != ESP_OK) {
+        vault_secure_zero(&cfg, sizeof(cfg));
+        return json_error(req, "400 Bad Request", "Invalid settings values");
+    }
     esp_err_t err = vault_config_save(&cfg);
     vault_secure_zero(&cfg, sizeof(cfg));
     if (err != ESP_OK) return json_error(req, "500 Internal Server Error", "Settings could not be saved");
@@ -766,6 +807,8 @@ static esp_err_t guarded_handler(httpd_req_t *req) {
 
 esp_err_t vault_web_start(void) {
     if (s_server) return ESP_OK;
+    cJSON_Hooks hooks = { .malloc_fn = json_alloc, .free_fn = json_erase_free };
+    cJSON_InitHooks(&hooks); /* Only this file uses cJSON. */
 
     httpd_config_t config = HTTPD_DEFAULT_CONFIG();
     config.max_uri_handlers = 20;

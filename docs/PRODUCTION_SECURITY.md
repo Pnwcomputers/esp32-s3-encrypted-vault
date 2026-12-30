@@ -50,14 +50,18 @@ The active table has one factory app and cannot support the intended A/B
 rollback policy. The inactive design in [partition proposal](../firmware/partitions.production.proposed.csv)
 assumes 16 MiB flash and a partition table at 0x10000, leaving additional room
 for a signed bootloader. This is a design input, not a supported build layout.
+`firmware/sdkconfig.defaults.two_slot` builds the vault in it, with its own
+build directory. The CI job `two-slot` does that for both boards, checks with
+`tools/check_flash_layout.py` that each unsigned application fits its 6 MiB slot
+and that the normal builds keep the released table and addresses, and doesn't
+publish the images. They have never been flashed.
 CI invokes the pinned ESP-IDF partition generator with offset 0x10000,
 16 MB limit and secure-v2 checks; see the workflow output for its result.
-This checks the CSV only. Actual signed bootloader/app sizes (including
-padding/signatures) and generated flash arguments for both boards remain
-unverified; do not treat the 6 MiB slots or 64 KiB bootloader reservation
-as measured requirements.
+That step checks the CSV only. Actual signed bootloader/app sizes (including
+padding/signatures) remain unverified; do not treat the 6 MiB slots or 64 KiB
+bootloader reservation as measured requirements.
 Do not use the development browser-flasher offsets for this layout. Neither
-the development defaults nor CI/release packager is switched to this table.
+the development defaults nor the release packager is switched to this table.
 
 The separate [hardware configuration contract](HARDWARE_SECURITY_CONFIGURATION.md) defines and checks the proposed exact SDK symbols without activating them. Candidate release profile: separate build directory/config; secure boot v2,
 external signing, release encryption, encrypted NVS, rollback enabled,

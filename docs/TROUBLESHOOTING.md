@@ -36,6 +36,9 @@ write-protected or full. See the serial log (`idf.py monitor`) for details.
 ### I forgot the PIN/passphrase
 If you previously created a recovery key, use it to unlock and set a new PIN on compatible firmware (see [RECOVERY_KEY.md](RECOVERY_KEY.md)). Without the PIN/passphrase or a valid recovery key, the vault cannot be unlocked by resetting Wi-Fi settings or reflashing. See [PROVISIONING_AND_RECOVERY.md](PROVISIONING_AND_RECOVERY.md).
 
+### The board is broken, but I still have the card
+Put the card in another board with this firmware and unlock it there. Files stored through the web page or the desktop client can also be read on a computer with the PIN or recovery key: see [Offline use](RECOVERY_KEY.md#offline-use). The encrypted USB drive can't be read that way yet.
+
 ## microSD card
 
 ### "SD card unavailable" / card not detected

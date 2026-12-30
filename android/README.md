@@ -20,7 +20,9 @@ straight to the PIN for the last vault it paired with.
 
 Open this `android` directory in Android Studio with JDK 17, Gradle 8.13 and
 Android SDK Platform 36.1 installed. Use **Run** to install on a test phone, or
-run `gradle :app:assembleDebug` from this directory.
+run `gradle :app:assembleDebug` from this directory. The `android` check on
+GitHub runs the same command when a change touches this directory. It proves
+that the app compiles, not that it works on a phone.
 
 The phone needs Android 16 QPR2 (API 36.1) or later. The app checks the operating
 system's active LE encryption status before enabling the PIN field and again

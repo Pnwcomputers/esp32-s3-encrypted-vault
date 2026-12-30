@@ -60,7 +60,7 @@ Use disposable test data with the prototype. Compare commercial models using the
 | Area | State |
 |------|-------|
 | ESP-IDF 5.5.5 target build & link | ✅ Clean (no warnings) |
-| Host regression suite (ASan/UBSan) | ✅ 25 Python + native firmware + encrypted-drive checks pass, plus recovery-key and ML-KEM cross-checks against independent references |
+| Host regression suite (ASan/UBSan) | ✅ Python + native firmware + encrypted-drive checks pass, plus recovery-key and ML-KEM cross-checks against independent references |
 | Phone/web setup, unlock, credential rotation | ✅ Verified on hardware |
 | Encrypted USB-serial (CDC) file round-trips | ✅ Verified on hardware (0 B … 64 KiB, SHA-256 match) |
 | **Encrypted USB drive (MSC) on Windows** | ✅ Create + mount (FAT32) + read/write/delete verified |
@@ -241,7 +241,7 @@ python tests/run_checks.py
 python tests/run_checks.py --python-only
 ```
 
-The runner executes 25 Python regression functions (protocol, client and USB-diagnostics capture) plus C regression executables built from the actual firmware web/config/runtime/storage/recovery/drive code, and checks the recovery-key format and the post-quantum Bluetooth unlock against independent Python references. Install `tests/requirements.txt` for those cross-checks (they are skipped without it); with a JDK installed it also checks the Android app's unlock sealing against the firmware. The Linux host harness needs GCC, OpenSSL dev headers and libcjson; it substitutes host crypto/HTTP/NVS/FreeRTOS adapters (it does **not** exercise mbedTLS or ESP32 drivers). AddressSanitizer and UndefinedBehaviorSanitizer are enabled. In restricted environments where LeakSanitizer can't read `/proc`, run `ASAN_OPTIONS=detect_leaks=0 python tests/run_checks.py`.
+The runner executes the Python regression functions (protocol, client, USB-diagnostics capture and more) plus C regression executables built from the actual firmware web/config/runtime/storage/recovery/drive code, and checks the recovery-key format and the post-quantum Bluetooth unlock against independent Python references. Install `tests/requirements.txt` for those cross-checks (they are skipped without it); with a JDK installed it also checks the Android app's unlock sealing against the firmware. The Linux host harness needs GCC, OpenSSL dev headers and libcjson; it substitutes host crypto/HTTP/NVS/FreeRTOS adapters (it does **not** exercise mbedTLS or ESP32 drivers). AddressSanitizer and UndefinedBehaviorSanitizer are enabled. In restricted environments where LeakSanitizer can't read `/proc`, run `ASAN_OPTIONS=detect_leaks=0 python tests/run_checks.py`.
 
 To confirm a removed card holds only ciphertext, use `tools/verify_sd_encryption.py`. It plants a canary file through the vault, then scans the removed card for it. See [Verify the card is encrypted](docs/VALIDATION.md#verify-the-card-is-encrypted).
 
@@ -307,12 +307,15 @@ esp32-s3-encrypted-vault/
 │   ├── partitions.csv             # Custom 16 MB partition table
 │   ├── sdkconfig.defaults         # Pinned build config (incl. PSRAM)
 │   ├── sdkconfig.defaults.tdongle_s3  # T-Dongle-S3 overlay (no PSRAM)
+│   ├── sdkconfig.defaults.two_slot    # Two firmware slots; built in CI, never released
 │   └── dependencies.lock          # Resolved component versions
 ├── android/                       # Android Bluetooth unlock app
 ├── desktop/                       # Python CLI + GUI + protocol
 ├── tests/                         # Python + native (ASan/UBSan) regressions
 ├── tools/build_wsl.sh             # Reproducible isolated target build (--board tdongle-s3)
-├── tools/package_firmware.py      # GitHub release packager (Waveshare; T-Dongle image is attached separately)
+├── tools/check_flash_layout.py    # Check a build's partition table, addresses and app size
+├── tools/extract_vault_files.py   # Read phone/desktop files from a removed card with the PIN or recovery key
+├── tools/package_firmware.py      # GitHub release packager, for either board
 ├── tools/usb_diagnostics.py       # Read or capture USB drive diagnostics (JSON Lines)
 ├── tools/verify_sd_encryption.py  # Check a removed card holds only ciphertext
 ├── docs/                          # Threat model, protocol, validation, etc.

@@ -8,10 +8,103 @@ Dated sections before 1.0.0 record development history before the first release.
 
 ## [Unreleased]
 
+### Added: read phone and desktop files from a card without the board
+- `tools/extract_vault_files.py` lists and extracts the files stored through the
+  web page or the desktop client, with the PIN or the recovery key. It only
+  reads the card, asks for the PIN instead of taking it on the command line, and
+  refuses changed or cut-off files. It doesn't read the encrypted USB drive.
+  Tested on cards written by `vault_storage.c` in the host tests, not on a card
+  from a real board. See [`docs/RECOVERY_KEY.md`](../docs/RECOVERY_KEY.md#offline-use).
+
+### Firmware: a PIN of the wrong length gets the right message
+- Changing the PIN to fewer than 6 or more than 63 bytes said "New PIN cannot
+  be empty". It now names the allowed length, as first setup does.
+
+### Firmware: requests with deeply nested JSON are refused
+- The web server's requests are flat, so JSON with more than 8 levels is refused
+  before it is parsed. Checked in the host tests, not on a board.
+
+### Firmware: request data is cleared from memory after use
+- The web server's JSON memory, the copy of the file list and a refused or
+  incomplete request are erased before the memory is used for something else.
+  The host test checks every block that is freed. Not tried on a board.
+
+### Firmware: saved state is checked before anything starts (pull requests 29 and 32)
+- **Damaged saved settings stop the start.** Firmware up to 1.2.1 erased the
+  settings memory and carried on when it couldn't be read. The device now
+  leaves it as it is and starts nothing: no screen, Wi-Fi, USB or SD card. The
+  serial log names the error. A blank chip still starts normally.
+- **Unlock attempts are counted first** (pull request 29). The attempt is saved
+  before the PIN or recovery key is checked, and taken back when it was right.
+  If the count can't be saved, unlocking is refused.
+- **The retry record has a version** (pull request 32). A device with an older
+  record keeps its count. An incomplete or unknown record stops the start. See
+  [`docs/RETRY_STATE_VERSIONING.md`](../docs/RETRY_STATE_VERSIONING.md).
+
+### Firmware: transfer buffers are erased after use (pull request 34)
+- USB serial frames, file lists, file chunks and the browser session token are
+  overwritten before their memory is released. See
+  [`docs/COMMUNICATION_BUFFER_HARDENING.md`](../docs/COMMUNICATION_BUFFER_HARDENING.md).
+
+These three pull requests change `firmware/main`. They pass the host tests and
+both boards' builds. **No board test of them is recorded.**
+
+### Security groundwork that doesn't change the vault firmware
+- Pull request 30: a separate lab app that tests signed updates with two
+  firmware slots, built by the new `ota-lab` CI job. See
+  [`docs/OTA_LAB.md`](../docs/OTA_LAB.md).
+- Pull request 31: a candidate design for a key tied to the device, with test
+  vectors. No firmware uses it. See
+  [`docs/DEVICE_KDF_V2_REFERENCE.md`](../docs/DEVICE_KDF_V2_REFERENCE.md).
+- Pull request 33: `tools/verify_vault_snapshot.py` compares an encrypted copy
+  of a card with the original and changes neither. See
+  [`docs/MIGRATION_PREFLIGHT.md`](../docs/MIGRATION_PREFLIGHT.md).
+- Pull request 35: an unused hardware security configuration, with
+  `tools/check_security_config.py` to check it. See
+  [`docs/HARDWARE_SECURITY_CONFIGURATION.md`](../docs/HARDWARE_SECURITY_CONFIGURATION.md).
+- Pull request 36: the
+  [security development roadmap](../docs/ROADMAP_SECURITY_DEVELOPMENT.md).
+
+### Release package: the flashing guide states the right version
+- `FLASHING.md` always said that CDC status reports 1.1. It now takes the number
+  from the firmware version. A new test packages a made-up build, checks the
+  guide and the checksums, and fails if `cdc_protocol.c` reports another major
+  or minor version than `PROJECT_VER`.
+
+### Release package: for the T-Dongle-S3 too
+- `tools/package_firmware.py` needs `--board waveshare-s3-lcd-147` or
+  `--board tdongle-s3`. It refuses a build made for the other board, and the
+  flashing guide and `build-info.json` name the board. The ZIP has its own
+  `.sha256` file. See [`docs/T_DONGLE_S3.md`](../docs/T_DONGLE_S3.md#release-files).
+
+### Docs: the protocol page lists every diagnostics field
+- `docs/PROTOCOL.md` was missing the read-ahead and free-memory fields. A test
+  now compares the page with the firmware and names any field that differs. The
+  README no longer states a test count, which went out of date.
+
+### Docs: status pages match the firmware
+- The FAQ and four pages in `docs/` no longer call the recovery key and the
+  saved retry limit missing; both shipped in 1.2.0. The boards page says what
+  has been tested on the T-Dongle-S3, and `CONTRIBUTING.md` asks for security
+  reports by email, like the security policy.
+
 ### Docs: one roadmap and one to-do list
 - `ROADMAP.md` and `TODO.md` in the repository root say what works, what is not
   proven yet and what comes next. The README's roadmap list moved there, and
   the older planning pages in `docs/` point to them. `lint` checks their layout.
+
+### CI: the vault also builds with two firmware slots
+- A new `two-slot` check builds both boards with
+  `firmware/sdkconfig.defaults.two_slot`, the layout planned for updates that can
+  go back. It checks that each application fits its slot and that the normal
+  builds keep the released partition table and addresses. The images aren't
+  published, and the normal release doesn't change. There is no update code yet.
+
+### CI: the whole Android app is compiled
+- A new `android` check runs `gradle :app:assembleDebug` with JDK 17, Gradle
+  8.13 and SDK Platform 36.1 when a change touches `android/`. Until now only
+  `PqUnlock.java` was compiled. The check is not required for merging and is
+  not a phone test.
 
 ### CI: link check and issue labels do their job
 - The link check stopped at one wrongly encoded character in

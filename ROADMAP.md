@@ -34,7 +34,7 @@ A green check means something was really checked, and no page describes the firm
 
 Each release has the same full, checked package for the Waveshare board and for the T-Dongle-S3, and the flashing guide inside it states the right version.
 
-- **Status:** not started
+- **Status:** in progress (the packager covers both boards; no release holds both packages yet)
 - **Done when:** `tools/package_firmware.py` packages either board, a test covers both, and a published release holds both packages.
 
 ### M3: Tested on real boards
@@ -48,14 +48,14 @@ The open steps of the [hardware checklist](docs/HARDWARE_VALIDATION.md) have dat
 
 The vault can take a signed update into a second slot and go back to the old version if the new one fails. The full plan is section 1 of the [security development roadmap](docs/ROADMAP_SECURITY_DEVELOPMENT.md).
 
-- **Status:** in progress (a separate lab exists; the vault itself has no update path)
+- **Status:** in progress (a separate lab exists and CI builds the vault with two slots; the vault itself has no update path)
 - **Done when:** a disposable board installs a signed update, refuses a changed one and rolls back, with the results recorded in rows B03 to B05 of the acceptance matrix.
 
 ### M5: Get your files back without the board
 
 A desktop tool reads a vault card with the PIN or the recovery key, so a broken board doesn't mean waiting for a new one to reach your files. It is also the first step of the migration engine in section 4 of the [security development roadmap](docs/ROADMAP_SECURITY_DEVELOPMENT.md), which has to exist before any device-bound key.
 
-- **Status:** not started (the encrypted copy check in [docs/MIGRATION_PREFLIGHT.md](docs/MIGRATION_PREFLIGHT.md) compares bytes only)
+- **Status:** in progress (`tools/extract_vault_files.py` reads the phone and desktop files, tested on cards written by the host tests; the USB drive is not covered, and the encrypted copy check in [docs/MIGRATION_PREFLIGHT.md](docs/MIGRATION_PREFLIGHT.md) compares bytes only)
 - **Done when:** the tool extracts files and the USB drive from a card written by the firmware, and their SHA-256 hashes match the originals.
 
 ## Later

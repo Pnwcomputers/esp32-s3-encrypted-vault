@@ -3,7 +3,8 @@
 > The current order of work is in [TODO.md](../TODO.md).
 
 Section 1 is in progress: the T-Dongle-S3 build exists (see
-[`T_DONGLE_S3.md`](T_DONGLE_S3.md)) and waits for hardware validation.
+[`T_DONGLE_S3.md`](T_DONGLE_S3.md)) and passed its first hardware checks on one
+unit on 2026-12-13 with release 1.2.1. Large copies and Bluetooth are not tested.
 Section 2 is planned and not started.
 
 ## 1. LILYGO T-Dongle-S3 as a second board
@@ -46,7 +47,9 @@ the LILYGO wiki's pin table lists only the LED, SD card, button and QWIIC pins.
 Done in the first port: steps 1, 3, 4 and 6 (as `vault_board.h`, a Kconfig
 choice and `sdkconfig.defaults.tdongle_s3`), step 2's smaller write cache
 (4 blocks, 16 KB, in internal RAM) and smaller LVGL buffers, and step 7's CI
-builds. Still open: the measured heap budget, hardware validation, release
+builds. Free memory was measured on one unit with Bluetooth off (see
+[`T_DONGLE_S3.md`](T_DONGLE_S3.md#limits-from-having-no-psram)). Still open: the
+heap budget with Bluetooth on, the rest of the hardware checklist, full release
 packages per board, and the optional button.
 
 1. **Board abstraction.** Move the pins, display driver and resolution, LED
@@ -95,12 +98,14 @@ being worked on separately; this entry records the goals.
 - **Recover the SD card if the board is lost or broken:** a way to regain
   access to the encrypted microSD card on another device, for example by
   reading the card on the phone through a USB card reader, or moving it to a
-  replacement board. Today the data key is wrapped only by the PIN, so the
-  card plus PIN is enough in principle, but no tool reads a vault card off the
-  device yet. This ties into the recovery-key and device-bound-key items in the
-  README's security roadmap: once a device-bound secret is mixed into the key,
-  a broken board would lock the card for good unless a separate recovery key
-  (stored or exported through the app) is set up first. Both need to be
+  replacement board. The data key is wrapped by the PIN and, if one was
+  created, by the [recovery key](RECOVERY_KEY.md), so the card plus either one
+  is enough. On a computer, `tools/extract_vault_files.py` reads the phone and
+  desktop files from a card (see [RECOVERY_KEY.md](RECOVERY_KEY.md#offline-use));
+  no tool reads the encrypted USB drive off the device yet.
+  This ties into the device-bound-key item in [ROADMAP.md](../ROADMAP.md): once
+  a device-bound secret is mixed into the PIN's key, a broken board would lock
+  the card for good unless a recovery key was set up first. Both need to be
   designed together.
 - **Works with both boards** (Waveshare and T-Dongle-S3).
 - **Security bar stays the same:** the PIN is never saved on the phone, and

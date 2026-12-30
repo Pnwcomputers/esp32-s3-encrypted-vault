@@ -1,0 +1,9 @@
+# Two firmware slots, for a future update that can go back to the old version.
+# Apply after the board's defaults, in its own build directory:
+#   idf.py -B build-two-slot -D SDKCONFIG=build-two-slot/sdkconfig \
+#     -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.defaults.two_slot" build
+# For the T-Dongle-S3 put sdkconfig.defaults.tdongle_s3 before this file.
+# CI builds this and never publishes it. The firmware has no update code yet, and
+# these images don't fit the flash addresses of the normal release.
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.production.proposed.csv"
+CONFIG_PARTITION_TABLE_OFFSET=0x10000

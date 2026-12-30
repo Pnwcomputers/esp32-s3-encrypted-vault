@@ -9,11 +9,29 @@ const char vault_index_start[] = "test";
 extern int64_t host_time;
 extern int host_commit_fail;
 static httpd_req_t r;
+/* AddressSanitizer calls this for every free(), including those inside
+ * libcjson, while the block is still readable. */
+size_t __sanitizer_get_allocated_size(const volatile void *);
+static const char *free_marker;static unsigned freed_blocks,freed_with_marker;
+void __sanitizer_free_hook(const volatile void *p) {
+ if(!free_marker||!p)return;
+ size_t n=__sanitizer_get_allocated_size(p),m=strlen(free_marker);freed_blocks++;
+ for(size_t i=0;i+m<=n;i++)if(!memcmp((const char*)p+i,free_marker,m)){freed_with_marker++;return;}
+}
 static void call(const char *uri,int method,const char *body,const char *token,esp_err_t (*fn)(httpd_req_t *)) {
  memset(&r,0,sizeof(r));r.uri=uri;r.method=method;r.body=body;r.content_len=body?strlen(body):0;r.token=token;r.marker="1";r.user_ctx=(void*)fn;guarded_handler(&r);
 }
+static void expect_cleared(const char *marker,const char *uri,const char *body,const char *token,esp_err_t (*fn)(httpd_req_t *)) {
+ free_marker=marker;freed_blocks=freed_with_marker=0;
+ call(uri,body?HTTP_POST:HTTP_GET,body,token,fn);
+ free_marker=NULL;
+ if(!freed_blocks||freed_with_marker){fprintf(stderr,"%s: %u of %u freed blocks still hold request or reply data\n",uri,freed_with_marker,freed_blocks);abort();}
+}
 int main(void) {
+ { char *probe=malloc(16);strcpy(probe,"probe-text");free_marker="probe-text";free(probe);free_marker=NULL;
+   assert(freed_blocks==1&&freed_with_marker==1);freed_with_marker=0; } // the free hook works in this build
  assert(vault_runtime_init()==ESP_OK);assert(vault_config_init()==ESP_OK);assert(vault_storage_init()==ESP_OK);
+ assert(vault_web_start()==ESP_OK);
  // Setup validation and SD write failures must not report wrong PIN or throttle retries.
  call("/api/unlock",HTTP_POST,"{\"pin\":\"1234\"}",NULL,api_unlock_handler);
  assert(strstr(r.status,"400") && strstr(r.response,"6–63") && vault_runtime_auth_allowed());
@@ -38,6 +56,27 @@ int main(void) {
  assert(vault_storage_download_begin(rec.file_id,&total,&chunk,&chunks)==ESP_OK&&total==9001&&chunks==3);
  unsigned char out[4096];size_t n;for(unsigned i=0;i<chunks;i++){assert(vault_storage_download_chunk(rec.file_id,i,out,&n)==ESP_OK);assert(n==(i<2?4096:809));for(size_t j=0;j<n;j++)assert(out[j]=='x');}vault_storage_download_end(rec.file_id);
  call("/api/files",HTTP_GET,NULL,token,api_files_handler);cJSON *files=cJSON_Parse(r.response);assert(files);cJSON_Delete(files);assert(strstr(r.response,"notes\\\"<test>.txt"));
+ // Buffers that held request or reply data are cleared before they are freed,
+ // also when the JSON is nested, malformed or refused.
+ expect_cleared("<test>","/api/files",NULL,token,api_files_handler);assert(strstr(r.response,"<test>"));
+ expect_cleared("marker-1","/api/settings","{\"current_pin\":\"123456\",\"wifi_pass\":\"marker-1\"}",token,api_settings_post);assert(strstr(r.response,"\"success\":true"));
+ expect_cleared("marker-1","/api/settings","{\"current_pin\":\"123456\",\"wifi_pass\":\"marker-1\",\"led_mode\":9}",token,api_settings_post);assert(strstr(r.status,"400"));
+ expect_cleared("marker-1","/api/settings","{\"a\":[{\"b\":\"marker-1\"}],\"current_pin\":\"123456\"}",token,api_settings_post);assert(strstr(r.response,"\"success\":true"));
+ expect_cleared("marker-1","/api/settings","{\"marker-1\":1,\"current_pin\":7}",token,api_settings_post);assert(strstr(r.status,"403"));
+ expect_cleared("marker-1","/api/change_pin","{\"new_pin\":\"marker-1\"}",token,api_change_pin_handler);assert(strstr(r.status,"403"));
+ expect_cleared("marker-1","/api/unlock","{\"note\":\"marker-1\",\"pin\":",NULL,api_unlock_handler);assert(strstr(r.response,"Missing PIN"));
+ expect_cleared("marker-1","/api/recovery/unlock","{\"recovery_key\":\"marker-1\",\"new_pin\":\"marker-1\"}",NULL,api_recovery_unlock);assert(strstr(r.status,"409"));
+ // A new PIN of the wrong length gets the length message; nothing is counted or changed.
+ { char change[160];const char *bad[]={"12345","","0123456789012345678901234567890123456789012345678901234567890123"};
+   for(int i=0;i<3;i++){snprintf(change,sizeof(change),"{\"old_pin\":\"123456\",\"new_pin\":\"%s\"}",bad[i]);
+    call("/api/change_pin",HTTP_POST,change,token,api_change_pin_handler);
+    assert(strstr(r.response,"\"success\":false")&&strstr(r.response,"New credential must contain 6–63 UTF-8 bytes"));
+    assert(vault_runtime_auth_allowed()&&vault_storage_verify_pin("123456")==ESP_OK);} }
+ // Requests are flat. Deeper JSON is refused before it is parsed; brackets inside text don't count.
+ { char deep[400]="{\"pin\":\"123456\",\"a\":";size_t at=strlen(deep);memset(deep+at,'[',100);memset(deep+at+100,']',100);strcpy(deep+at+200,"}");
+   cJSON *plain=cJSON_Parse(deep);assert(plain);cJSON_Delete(plain);assert(!parse_json(deep));
+   call("/api/unlock",HTTP_POST,deep,NULL,api_unlock_handler);assert(strstr(r.response,"Missing PIN")); }
+ { cJSON *ok=parse_json("{\"a\":[[[[[[[1]]]]]]],\"b\":\"[[[[[[[[[[ \\\" {{{{\"}");assert(ok);cJSON_Delete(ok);assert(!parse_json("[[[[[[[[[1]]]]]]]]]")); }
  // Untrusted chunk lengths must fail before allocating/writing the fixed plaintext buffer.
  char hex[33], path[256];hex_encode(rec.file_id,16,hex);snprintf(path,sizeof(path),"%s/%s.bin",VAULT_FILES_DIR,hex);
  FILE *tamper=fopen(path,"r+b");assert(tamper);fseek(tamper,sizeof(vault_container_header_t)+4,SEEK_SET);uint32_t hostile=8192;fwrite(&hostile,1,4,tamper);fclose(tamper);

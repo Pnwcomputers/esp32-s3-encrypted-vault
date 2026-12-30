@@ -15,8 +15,9 @@ All of these records must be considered in a migration, including
 temporary/backup files and pending journals. Copying only the user files
 or changing the PIN is not a DEK rotation.
 
-The current repository does not have a complete offline reader for the
-encrypted FAT32 volume. A matching SHA-256 inventory cannot establish
+`tools/extract_vault_files.py` reads the phone and desktop files offline
+(see [recovery key](RECOVERY_KEY.md#offline-use)), but there is no offline
+reader for the encrypted FAT32 volume. A matching SHA-256 inventory cannot establish
 that GCM tags, allocation maps, authenticated index or journal are valid.
 The utility does not decrypt, repair, replay, remove or modify anything.
 

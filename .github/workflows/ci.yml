@@ -164,6 +164,40 @@ jobs:
           path: flash-tdongle/
           if-no-files-found: error
 
+  # The vault in a layout with two firmware slots, for later signed updates.
+  # Not a required check. These images are never uploaded or released.
+  two-slot:
+    name: two-slot
+    needs: [changes, firmware]
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' && needs.firmware.result == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch the normal firmware that the build job made
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          pattern: esp32-vault-*
+          path: normal
+      - name: The normal builds keep the released partition table and addresses
+        run: |
+          test "$(find normal -mindepth 1 -maxdepth 1 -type d | wc -l)" -eq 2
+          python3 tools/check_flash_layout.py normal normal/*
+      - name: Compile both boards with two firmware slots
+        uses: espressif/esp-idf-ci-action@v1
+        with:
+          esp_idf_version: v5.5.5
+          target: esp32s3
+          path: firmware
+          command: >-
+            idf.py -B build-two-slot-waveshare -D SDKCONFIG=build-two-slot-waveshare/sdkconfig
+            -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.defaults.two_slot" build &&
+            idf.py -B build-two-slot-tdongle -D SDKCONFIG=build-two-slot-tdongle/sdkconfig
+            -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.defaults.tdongle_s3;sdkconfig.defaults.two_slot" build
+      - name: Each application fits its slot
+        run: >-
+          python3 tools/check_flash_layout.py two-slot
+          firmware/build-two-slot-waveshare firmware/build-two-slot-tdongle
+
   ota-lab:
     name: ota-lab
     needs: changes

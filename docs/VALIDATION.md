@@ -134,6 +134,7 @@ in a segment and a canary file outside `/vault` both produced `FAIL`.
 - Wi-Fi/USB concurrency and disconnect/reset handling, stack watermarks/minimum heap, long transfers and maximum catalogs on device.
 - Power interruption during provisioning, catalog replacement, PIN changes and SD-full conditions.
 - mbedTLS known-answer/runtime checks and hardware acceleration. Target compilation verifies API/link compatibility, not runtime cryptography.
-- Device-bound key derivation, recovery wrappers, persistent retry limits, authenticated transport, nonce allocation policy, signed updates and production security review.
+- The [recovery key](RECOVERY_KEY.md) and the saved retry limit, both since 1.2.0. Host tests cover them; no board test is recorded.
+- Device-bound key derivation, authenticated transport, nonce allocation policy, signed updates and production security review.
 
 See HARDWARE_VALIDATION.md. The firmware remains a development build for disposable test data.
